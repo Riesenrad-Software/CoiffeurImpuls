@@ -1,0 +1,1040 @@
+# CoiffeurImpuls – Implementation Roadmap
+
+**Status:** Proposal for Product Owner approval, no implementation started
+**Date:** 2026-12-28
+**Related documents:** [`ARCHITECTURE.md`](ARCHITECTURE.md), [`REQUIREMENTS.md`](REQUIREMENTS.md)
+**License:** AGPL-3.0
+
+This roadmap splits the approved scope into small, logically ordered work packages. Each work
+package is intended to become one pull request, with its own review and test run. It does not
+authorize implementation by itself. The Product Owner must approve this roadmap and resolve the
+decision points below before the affected work begins.
+
+No work package adds features outside `REQUIREMENTS.md`. Work packages are deliberately
+ordered so that each can be reviewed against a small requirement subset and merged without
+waiting for unrelated UI work.
+
+---
+
+## 0. Sequencing principles
+
+1. **One work package, one PR.** Do not combine unrelated content, media, public UI and
+   infrastructure changes. If a work package turns out larger than reviewable, split it before
+   implementation and update this roadmap.
+2. **Tests belong to the PR.** NF07 and S12 require automated tests for central functions and
+   security boundaries in the same PR that adds the behavior. No package is "tests later".
+3. **No implementation before architecture approval.** This document and `ARCHITECTURE.md` are
+   planning deliverables. They add no application code.
+4. **No production access, no real data.** All tests use synthetic text and generated images.
+   Production credentials, customer photos, databases and backups never enter the repository.
+5. **No merging or deploying by Clawron.** Each PR is reviewed and merged by the Product Owner.
+6. **Dependencies are explicit.** A work package starts only after its listed dependencies are
+   merged or a documented parallel exception is approved. Frontend visual work waits for design
+   approval.
+
+### 0.1 Phase overview
+
+| Phase | Work packages | Outcome |
+|---|---|---|
+| 0 – Prerequisites | None (Product Owner gates) | Architecture approval, design/brand sign-off, toolchain provisioning, decisions |
+| 1 – Foundation | WP-01, WP-02, WP-03 | Runnable Django repository, content models/admin, auth and dashboard shell |
+| 2 – Editorial capabilities | WP-04 to WP-09 | Private image pipeline, text/image editing, gallery, announcements |
+| 3 – Public site | WP-10, WP-11, WP-12 | One-pager, legal pages, SEO/redirects, public gallery and announcements |
+| 4 – Hardening and acceptance | WP-13, WP-14 | Production configuration, deployment/backup docs, integration QA |
+
+### 0.2 Dependency graph
+
+```mermaid
+flowchart LR
+  WP01["WP-01<br/>Baseline and CI"] --> WP02["WP-02<br/>Content models and Admin"]
+  WP01 --> WP03["WP-03<br/>Auth, roles, dashboard shell"]
+  WP02 --> WP03
+  WP01 --> WP04["WP-04<br/>Media pipeline and delivery"]
+  WP02 --> WP04
+  WP03 --> WP05["WP-05<br/>Dashboard text editors"]
+  WP02 --> WP05
+  WP03 --> WP06["WP-06<br/>Central image replacement"]
+  WP04 --> WP06
+  WP03 --> WP07["WP-07<br/>Gallery management"]
+  WP04 --> WP07
+  WP07 --> WP08["WP-08<br/>Gallery ordering"]
+  WP02 --> WP09["WP-09<br/>Announcements editor"]
+  WP03 --> WP09
+  WP02 --> WP10["WP-10<br/>Public one-pager and legal"]
+  WP04 --> WP10
+  WP05 --> WP10
+  WP06 --> WP10
+  WP10 --> WP11["WP-11<br/>Public gallery and lightbox"]
+  WP07 --> WP11
+  WP08 --> WP11
+  WP10 --> WP12["WP-12<br/>Public announcements"]
+  WP09 --> WP12
+  WP10 --> WP13["WP-13<br/>Security, deployment, backup docs"]
+  WP11 --> WP13
+  WP12 --> WP13
+  WP13 --> WP14["WP-14<br/>Integration and acceptance QA"]
+```
+
+WP-05 can run in parallel with WP-04 once WP-02/WP-03 exist. WP-06, WP-07 and WP-09 can run in
+parallel after their dependencies. WP-10 needs the content, media and editing foundations, but
+not the gallery ordering work. WP-11 and WP-12 integrate their modules into the home page.
+
+---
+
+## 0.3 Prerequisites and Product Owner gates
+
+These are not implementation PRs, but they block the listed work packages.
+
+| Gate | Decision or input | Blocks |
+|---|---|---|
+| G1 | Approve `ARCHITECTURE.md` and this roadmap | All implementation |
+| G2 | Approve/design brand palette, logo files, typography and design direction, with publication rights | Final visual implementation in WP-10 (and final styling of WP-05/06/07) |
+| G3 | Confirm the open decisions in section 0.5 (at least editor, upload limits, gallery default, announcements, directions, roles) | Affected work packages named there |
+| G4 | Provide an approved developer/worker toolchain: Python 3.13 + pip + Node 22/npm and an offline wheelhouse/npm cache (or an approved equivalent image) | WP-01 and all test/build execution |
+| G5 | Confirm final legal/privacy wording and approved editorial placeholders or content | Production launch, not necessarily PR merge; WP-10 can use marked placeholders |
+| G6 | Confirm hosting, persistent storage, TLS/proxy and manual backup location | WP-13 finalization and production deployment |
+
+The current planning sandbox lacks pip, Node/npm and Tailwind. G4 is therefore a real blocker for
+WP-01 as described in `ARCHITECTURE.md` section 16. No workaround or installation was attempted
+during planning.
+
+### 0.4 Assumptions used for sequencing
+
+- One `Redaktion` group and one operator account initially; technical administration uses
+  separate staff/superuser accounts.
+- Gallery uploads start hidden; central site images publish when their replacement is saved.
+- Announcements are plain text, require both dates, default active, and use inclusive
+  `Europe/Zurich` dates.
+- Public images are delivered through Django after a publication check; no public media root.
+- Tailwind output is committed; production does not need Node.
+- The project will be reviewed in PRs on `main`; each work package branches from the latest
+  approved `main`.
+
+### 0.5 Decisions needed before affected packages
+
+Questions are repeated in `ARCHITECTURE.md` section 19.3; these are the ones that affect scope or
+acceptance.
+
+| Decision | Proposed default | Affects |
+|---|---|---|
+| Rich-text editor | Minimal contenteditable toolbar + custom JS + `nh3` allowlist | WP-02, WP-05 |
+| Upload formats/limits | JPEG/PNG/WebP, 15 MiB, 8,000 px/40 MP, 20 files per batch, WebP variants | WP-04, WP-07 |
+| Gallery publication | New uploads hidden; explicit publish; optional batch publish action | WP-07 |
+| Site image publication | Save/replace = public; explicit confirmation via save | WP-06 |
+| Announcement formatting/default | Plain text; both dates required; end >= start; active default true; order by start date | WP-02, WP-09, WP-12 |
+| Directions link | Address-derived external Google Maps directions link, only on click | WP-10 |
+| Brand/design | Supplied logo and palette; system fonts by default | WP-05, WP-06, WP-07, WP-10 |
+| Roles | One editor group; operator not staff; separate technical admins | WP-03 |
+| Toolchain | Provision Python + Node/wheelhouse or approve image | WP-01 |
+| URLs | `/dashboard/`, `/anmelden/`, `/impressum/`, `/datenschutz/`; anchors from section 5 | WP-10 |
+| Media backup | Database backup manual; media copy manual/optional; no automated backup | WP-13 |
+
+---
+
+## 1. Work packages
+
+### WP-01 – Repository, development baseline and CI
+
+**Objective:** Establish a minimal, runnable Django project with pinned tooling, a local
+Tailwind build, a shared base template and CI, without implementing site features.
+
+**Scope**
+- Create the Django project (`config/`), `manage.py`, app placeholders and the documented
+  project layout.
+- Split settings into base/dev/test/prod with environment parsing. Add `.env.example` with
+  placeholders only and update `.gitignore` for private media, local databases, backups,
+  `node_modules`, virtualenvs and local logs.
+- Add exact-pinned `requirements.txt` / `requirements-dev.txt` and
+  `package.json`/`package-lock.json`; document offline installation.
+- Add Tailwind source (`assets/css/input.css`), the build command and committed
+  `static/css/app.css`; add a base HTML template with the skip link and static references.
+- Add a Django test smoke test, README setup/run instructions, and GitHub Actions for tests,
+  CSS freshness, system checks and dependency audit.
+- Establish the `Redaktion` group permission plan (implementation of group creation lands in
+  WP-03 if it needs auth models).
+- No public sections, forms, image handling, dashboard or business rules.
+
+**Requirement IDs:** NF06, NF10, NF11, NF03 (delivery foundation), S01, S02, S10, S11, 10.3.
+Also supports NF07 and the dev-environment requirements of section 10.3.
+
+**Dependencies:** None (blocked by G4 for execution).
+
+**Deliverables**
+- Runnable repository skeleton and settings modules.
+- Pinned dependency files, Tailwind build output and base template.
+- README with environment, install, migrate, run, test and CSS-build commands.
+- CI workflow covering tests, checks, CSS freshness and dependency audit.
+- `.env.example` containing only placeholders; `.gitignore` updates.
+
+**Acceptance criteria**
+- A clean environment can install from the pinned files using the approved cache and boot the
+  project with `python manage.py check`.
+- The smoke test passes under `python manage.py test`.
+- `npm run build:css` reproduces committed `static/css/app.css` exactly; CI fails on drift.
+- Repository contains no secrets, database, private media, customer photos or generated
+  artifacts outside the intended committed CSS.
+- The baseline contains no unapproved editorial features.
+
+**Required tests**
+- Django system check and a smoke test that the base template renders.
+- CI test for CSS build freshness.
+- Test settings isolation: test database and temporary private media root.
+- `python manage.py check --deploy` is run in a CI job with production-like dummy values;
+  warnings are recorded for handling in WP-13.
+- `pip-audit` (or equivalent approved audit) runs on pinned requirements.
+
+**Known risks**
+- Current sandbox lacks pip, Node/npm and Tailwind; G4 must be resolved first.
+- Committing generated CSS can drift; the CI freshness check is mandatory.
+- Django/Tailwind patch versions may move; pins and LTS maintenance policy are documented.
+
+---
+
+### WP-02 – Core content models and standard Django Admin
+
+**Objective:** Model and protect the fixed editorial content so technical administrators can
+manage it through Django Admin, with no owner dashboard or public rendering yet.
+
+**Scope**
+- `content` app with `SiteSettings` (singleton), `SectionContent` (fixed keys), `LegalPage`
+  (fixed keys) and `Announcement` (title, plain body, dates, active).
+- Data migration creating singleton rows, fixed section keys and legal keys. The three
+  `SiteImage` slot rows are created in WP-04.
+- `SanitizedHTMLField` and the `nh3` allowlist service for rich-text fields; allowed tags and
+  attributes as in `ARCHITECTURE.md` section 8.
+- Model validation: singleton, announcement `end_date >= start_date`, required fields, fixed
+  choices; admin registration and admin forms using the shared sanitizer.
+- Contact/phone/directions helper functions in `content.services` with tests (phone normalization
+  for Swiss display numbers and address-derived directions URL generation).
+- Model/admin tests and database constraints.
+
+**Requirement IDs:** C01 (model support), C02, C03 (central settings/helpers), C04 (hours field),
+C06 (legal model), A09 (content management in Admin), M01, M02, S05 (server-side HTML
+sanitization), NF06, NF07, S12 (sanitizer tests).
+
+**Dependencies:** WP-01.
+
+**Deliverables**
+- Content models, migrations, constraints and admin registrations.
+- Sanitized rich-text field and tests for the allowed subset and XSS vectors.
+- Data migration/create helper for fixed content rows; no users, no default passwords.
+- Phone/address helper tests.
+- Admin forms that use the same sanitization path.
+
+**Acceptance criteria**
+- A technical administrator can edit site settings, fixed sections, legal pages and
+  announcements in `/admin/`.
+- Empty section/legal rows exist with stable keys; no unapproved salon content is seeded.
+- Invalid announcement date ranges are rejected at form/model/database level with a clear
+  German message.
+- Stored rich text contains only the allowlisted tags; `<script>`, event handlers, `javascript:`
+  links, iframes, styles and unknown HTML are not present after saving.
+- No user account or password is created by migrations.
+
+**Required tests**
+- Model validation and constraints (singleton, date order, required keys).
+- Sanitizer allowlist and malicious-input cases.
+- Admin login as a technical superuser can edit content; anonymous cannot.
+- Data migration creates fixed rows once and is reversible/safe on an empty database.
+- Phone normalization and address formatting cases (Swiss leading zero, `+41`, punctuation,
+  missing/invalid input).
+
+**Known risks**
+- `nh3` wheel availability for the sandbox's Python/architecture must be verified under G4.
+- Rich-text admin fields show raw HTML; that is acceptable for technical admins, but the same
+  sanitizer must remain enforced on every write.
+- Model field choices and seed keys become migration dependencies for later packages.
+
+---
+
+### WP-03 – Authentication, roles and dashboard shell
+
+**Objective:** Protect a German-language editor dashboard with Django Auth, establish the
+operator/technical-admin separation, and provide the navigation shell and permission framework.
+
+**Scope**
+- `accounts` app using Django Auth: login page, POST logout, login/logout URLs, German
+  messages, session settings.
+- `Redaktion` group creation via data migration or idempotent management command with explicit
+  model permissions (no users created); document technical-admin user setup.
+- Login throttling using Django's database cache and a hashed IP/username key; cache setup
+  documented.
+- `dashboard` app shell: base template, German navigation labels, header/logout, success and
+  error message rendering, permission mixins/decorators, index page, protected placeholder
+  routes for later sections.
+- Ensure operator accounts have `is_staff=False`; confirm `/admin/` remains staff-only and
+  include no operator links to it. Add noindex headers/robots rules for dashboard.
+- Tests for authz matrix, CSRF, throttling and logout.
+
+**Requirement IDs:** A01, A02, A03 (navigation shell), A05 (message foundation), A06, A09
+(users/technical admin separation), S03, S06, S12, NF01.
+
+**Dependencies:** WP-01, WP-02. The group permissions refer to content models from WP-02.
+
+**Deliverables**
+- Authentication views/templates and protected dashboard shell.
+- `Redaktion` group/permissions and setup documentation; no default users.
+- Login throttle implementation, settings and tests.
+- Permission mixins/decorators used by all later dashboard views.
+- Admin separation tests and dashboard noindex headers.
+
+**Acceptance criteria**
+- Anonymous access to `/dashboard/` and every protected route redirects to login without
+  exposing content; POST mutations without authentication do not change data.
+- An editor in `Redaktion` can access the shell; a non-editor authenticated user receives 403.
+- The operator cannot load `/admin/` or manage users; technical staff can.
+- Logout via POST invalidates the session; a later dashboard request redirects again.
+- Repeated failed logins are limited with generic German messages; successful login clears the
+  counter.
+- CSRF-protected mutations reject requests without a valid token.
+
+**Required tests**
+- Anonymous/authenticated/editor/technical-admin matrix across shell and mutation endpoints.
+- CSRF enforcement test with `enforce_csrf_checks=True`.
+- Login throttle count/window/reset and no user enumeration.
+- Session invalidation after logout.
+- `/admin/` access control for operator vs staff.
+- Cache table setup documented; test settings use a local cache.
+
+**Known risks**
+- A custom throttle is security-sensitive; tests must cover reset/expiry and proxy IP handling.
+- Group permissions must be updated whenever new models are added; permissions are explicit.
+- No email path means technical-admin password resets must be documented.
+
+---
+
+### WP-04 – Private image pipeline, storage, delivery and site-image slots
+
+**Objective:** Implement secure upload processing and private image delivery, including the
+three central site-image slots, so no image can be fetched anonymously unless it is public.
+
+**Scope**
+- `media` app with `MediaAsset`, `ImageVariant` and `SiteImage` models/migrations.
+- Private storage class with `url()` disabled; limits and formats as settings; processing
+  service using Pillow (size, format, decode, pixel limits, EXIF transpose, strip metadata,
+  re-encode, master and variants, cleanup on failure).
+- Publication policy helper for site images; public media view
+  `/medien/<public_id>/<variant>/`; staff preview view; 404/nosniff/no-cache headers.
+- Admin registration for media/site images with upload through the shared service; no raw file
+  submission path.
+- Data migration for the three `SiteImage` slots.
+- Tests for validation, variants, metadata, policy, direct URL, deletion/cleanup.
+
+**Requirement IDs:** C05 (backend), G01 (upload engine), G08 (alt/decorative fields for central
+images), G09, G11 (publication policy foundation), S07, S08, S12, NF03 (image performance),
+NF07.
+
+**Dependencies:** WP-01, WP-02. Gallery publication will be added in WP-07; WP-04 implements
+site-image policy and the extension point.
+
+**Deliverables**
+- Private media models, processing service, limits and storage.
+- Public delivery and authenticated staff preview with tests.
+- Site-image slot data and admin integration; no dashboard upload UI yet.
+- README/config documentation for private media root and limits.
+
+**Acceptance criteria**
+- JPEG, PNG and WebP uploads are accepted; SVG, HTML/executable content, oversized and
+  undecodable files are rejected with German errors.
+- Valid files produce sanitized WebP master and variants with expected dimensions and no EXIF/
+  GPS metadata, using generated filenames under the private root.
+- An unreferenced or hidden asset is not publicly servable; a referenced site image is
+  servable; a direct private file path has no public URL.
+- Public delivery returns 404 for missing/unpublished assets and 200 with no-cache/ETag headers
+  for public ones; staff preview requires login/permission.
+- Admin cannot bypass processing by editing a raw file field.
+
+**Required tests**
+- Pillow-generated synthetic image cases for formats, sizes, dimensions, decompression limit,
+  orientation and metadata stripping.
+- Variant generation/no-upscaling and deterministic sizes.
+- Public URL policy for site image, unpublished asset, missing file and invalid variant.
+- Staff preview permission.
+- Private storage refuses `.url`.
+- File cleanup on validation failure and deletion after commit; no variant left behind.
+
+**Known risks**
+- Pillow/nh3 platform wheel availability; decompression-bomb settings must be verified.
+- Application-delivered images are not long-cached; re-evaluate only after host/performance
+  measurements.
+- Processing is synchronous; limits on batch/size protect the request.
+
+---
+
+### WP-05 – Dashboard text editors and rich-text component
+
+**Objective:** Give the operator usable German forms for all text content, contact data, opening
+hours, legal pages and the limited rich-text editor, with direct publishing and safe errors.
+
+**Scope**
+- Dashboard views/forms for `SiteSettings` contact data, `SectionContent` fields (title,
+  welcome, hier & jetzt, impulse intro, Wann & Wo), `LegalPage` and the fixed section mapping.
+- Custom contenteditable rich-text component with minimal JS: bold, italic, lists, link;
+  synchronizes to the form field; accessible labels/keyboard; no JS fallback textarea.
+- Server-side validation and sanitization remain authoritative; German success/error messages,
+  form error focus, direct publish, no draft state.
+- Link editor's safe URL handling; multiline hours/title fields; contact centralization.
+- Tests for forms, permission checks, invalid-input preservation and sanitizer integration.
+
+**Requirement IDs:** C01, C02, C03, C04, C06, A03, A04, A05, A08, S05, S12, NF01, NF04, NF07.
+
+**Dependencies:** WP-02, WP-03.
+
+**Deliverables**
+- Dashboard pages/forms for all textual/contact/legal content.
+- Rich-text source and template component with associated tests for the form boundary.
+- German labels, validation messages and redirects; dashboard navigation links for each section.
+- No image upload/replacement controls (WP-06) and no public templates (WP-10).
+
+**Acceptance criteria**
+- The operator can edit every text configured for the fixed sections and legal pages, save,
+  and see the changed stored content on the next read; no deploy or review step exists.
+- Invalid form submissions do not alter existing stored content and show understandable German
+  errors linked to the field.
+- Rich text renders only the allowed subset; dangerous markup is removed even when submitted
+  directly, not just through the editor JS.
+- The phone/address edits update central values; the saved phone yields a valid `tel:` link
+  through the helper.
+- Hours line breaks are preserved in stored text.
+- The editor and forms are usable at 360 px width; keyboard focus and labels are present.
+
+**Required tests**
+- Form save for each section and legal page; success message/redirect behavior.
+- Unauthorized/non-editor POST rejected; editor POST allowed.
+- Invalid input preserves prior DB values.
+- XSS payloads through the form and raw POST are sanitized.
+- Hours and title/heading escaping; contact helper consistency.
+- Manual keyboard/editor check on current browsers; document any unsupported editor behavior.
+
+**Known risks**
+- A custom contenteditable editor has browser-specific quirks; its functionality and fallback
+  must be manually verified.
+- The editor code is small but is still JavaScript; server sanitization is the security
+  boundary and is tested independently.
+- Visual styling may need adjustment after G2.
+
+---
+
+### WP-06 – Central image replacement in the dashboard
+
+**Objective:** Let the operator replace the title, salon and portrait images with clear
+feedback, alt text and strict preservation of the current image on failure.
+
+**Scope**
+- Dashboard forms/views for the three `SiteImage` slots using the WP-04 media service.
+- Image preview, alt text and decorative checkbox; validation that non-decorative images need
+  alt text; clear German help and errors.
+- Replace flow that processes the new upload before changing the slot; old asset cleanup only
+  after successful replacement; error preserves old image.
+- Direct publish on save (C05/A04); public URL policy for old/new assets.
+- Responsive/smartphone upload layout.
+
+**Requirement IDs:** C05, G08, A04, A05, A08, S07, S08, S12, NF01, NF03.
+
+**Dependencies:** WP-03, WP-04.
+
+**Deliverables**
+- Dashboard image forms for title/salon/portrait; alt/decorative handling.
+- Shared upload/replace service integration with site slots.
+- Tests for successful replacement, invalid upload rollback and file cleanup.
+
+**Acceptance criteria**
+- A valid replacement appears in the site image slot immediately after save; the old asset's
+  public URL returns 404 and its files are removed after commit.
+- An invalid/oversized/undecodable upload shows a German error and the old image remains in the
+  slot and in public delivery.
+- Alt text is required unless decorative; public templates can render the stored alt state.
+- Only the editor permission can perform the replacement; anonymous/non-editor POSTs fail.
+- Upload works on a small viewport.
+
+**Required tests**
+- Valid replace: new 200, old 404, database slot updated, variants present.
+- Invalid replace: old remains 200 and slot unchanged; no new public asset.
+- Permission and CSRF cases.
+- Alt validation and decorative rendering.
+- File cleanup after replacement; no orphan variants.
+
+**Known risks**
+- Site images become public immediately; clear UI text must make that explicit.
+- Upload/replace is a filesystem + DB transaction; tests must cover rollback/cleanup behavior.
+
+---
+
+### WP-07 – Gallery management: upload, overview, visibility, alt text, deletion
+
+**Objective:** Implement gallery items and the owner-facing management list, with safe
+uploads, hidden-by-default publication and permanent deletion.
+
+**Scope**
+- `gallery` app with `GalleryItem` model/migration/admin; link asset OneToOne and internal
+  ordering fields; extend media publication policy to include published gallery items.
+- Dashboard gallery list with thumbnails, visible/hidden badges, alt text, edit and delete.
+- Multiple-file upload form (G02) with batch validation/all-or-nothing, default hidden and
+  explicit publish checkbox (G11).
+- Per-item publish/hide mutation; publish/hide POST endpoints; staff preview; direct public
+  URL becomes 404/200 accordingly.
+- Delete confirmation page and POST; service deletes item, asset and variants (G07).
+- Tests for uploads, visibility, deletion, direct URLs and permissions.
+
+**Requirement IDs:** G01, G02, G03, G06, G07, G08, G11, A04, A05, A08, S07, S08, S12, NF07.
+
+**Dependencies:** WP-03, WP-04.
+
+**Deliverables**
+- Gallery model, admin and management UI, upload/visibility/delete actions.
+- Publication policy for gallery items and tests.
+- German labels, status badges and help text explaining hidden images.
+
+**Acceptance criteria**
+- The list shows a preview and status for each image; at least one visible/hidden item can be
+  distinguished by text.
+- Multiple files are accepted in one request within limits; an invalid file gives a clear error
+  and does not partially create a batch.
+- New items default to hidden; the publish checkbox is visible and explicit. Only published
+  items are publicly served; hiding returns 404 at the previous public URL while staff preview
+  remains available.
+- Alt text can be saved; decorative items are labelled. Non-decorative missing alt gets a
+  German validation error and does not save.
+- Delete requires confirmation and removes management record, public display, master and all
+  variants.
+- Unauthorized users cannot upload, hide, publish, edit or delete.
+
+**Required tests**
+- Model/service creation, unique asset link, publication policy.
+- Upload single/multiple valid files; invalid batch behavior; limits.
+- Default hidden and publish/hide toggles; public route 200/404 before/after.
+- Staff preview remains authorized for hidden items.
+- Delete removes DATABASE rows and files/variants; direct URL 404.
+- Permission and CSRF tests for all mutation endpoints.
+- Gallery list template renders status text and preview.
+
+**Known risks**
+- All-or-nothing batch processing may be slow for 20 large files; limits documented.
+- Hiding image must not delete the asset; deletion must not delete a still-referenced asset.
+- Browser tests for multipart forms may need generated synthetic images.
+
+---
+
+### WP-08 – Gallery ordering
+
+**Objective:** Make the saved gallery order editable, durable and usable without relying on
+drag-and-drop alone.
+
+**Scope**
+- `sort_order` migration if not already final in WP-07; ordering service validating the full
+  item ID set and ownership.
+- Reorder POST endpoint; list UI with drag-and-drop enhancement and "Move up"/"Move down"
+  buttons; keyboard/no-JS fallback.
+- Public order query uses `sort_order, id`; hidden items participate in order.
+- Tests for persistence, permutation validation and permissions.
+
+**Requirement IDs:** G04, G05, A05, S03, NF04, NF07.
+
+**Dependencies:** WP-07.
+
+**Deliverables**
+- Reorder view/service, template controls and small JS enhancement.
+- Tests for saved order after reload and invalid reorder requests.
+
+**Acceptance criteria**
+- Reordering saved in the dashboard survives reload and is the order used by the public
+  gallery query.
+- Move-up/down controls work with keyboard and without JavaScript; drag-and-drop is an
+  additional affordance.
+- A request with missing/extra/foreign IDs is rejected without partial changes.
+- Only an authorized editor can reorder; CSRF is enforced.
+
+**Required tests**
+- Service permutation test and no-partial-update test.
+- View permission/CSRF tests.
+- GET list reflects order after POST.
+- Manual keyboard and pointer reorder check; hidden item order behavior.
+
+**Known risks**
+- Drag-and-drop and keyboard controls can diverge; both must submit the same order form.
+- Concurrent edits are unlikely (single editor) but the transaction must reject invalid sets.
+
+---
+
+### WP-09 – Announcements editor
+
+**Objective:** Let the operator create, edit, activate/deactivate and expire announcements
+without a draft workflow or scheduler.
+
+**Scope**
+- Dashboard list and form for `Announcement` (title, plain-text body, start/end dates, active).
+- German date validation, automatic status labels, success/error messages, permission checks.
+- Default active behavior documented and tested; no background job.
+- Public display is added in WP-12; this package delivers the editor and model behavior.
+
+**Requirement IDs:** M01, M02, M04 (manual deactivation), A03, A04, A05, A06 (auth), S03, S05,
+NF01, NF07. Public display requirements M03/M05 are completed in WP-12.
+
+**Dependencies:** WP-02, WP-03.
+
+**Deliverables**
+- Dashboard announcements list/form and template.
+- Tests for date validation, active state, permission and direct publish of saved data.
+
+**Acceptance criteria**
+- The owner can enter title/text/start/end and active state; end before start is rejected with
+  a German message and no change.
+- Saving an active announcement stores it; disabled announcements remain stored but are not
+  selected by the public query (verified in WP-12 integration).
+- Form/list labels and statuses are clear in Swiss Standard German; invalid input preserves
+  stored data.
+- Only the editor permission can create/change; CSRF is enforced.
+
+**Required tests**
+- Date validation and inclusive boundary model cases (time-zone behavior completed in WP-12).
+- Create/update/disable form posts; unauthorized and CSRF cases.
+- Default active setting and status formatting.
+- No scheduler/background process required.
+
+**Known risks**
+- Announcement active default is a product decision; confirm before implementation.
+- The public page must not cache stale announcement state; that constraint is implemented and
+  tested in WP-12.
+
+---
+
+### WP-10 – Public one-pager foundation, legal pages, SEO and legacy redirects
+
+**Objective:** Render the public one-pager shell and all fixed editorial/legal content with
+central contact information, responsive navigation, accessible structure and legacy URL
+redirects. Gallery and announcement sections are integrated in following WPs.
+
+**Scope**
+- Public `/` view and template: header, navigation, title/hero, welcome, hier & jetzt, Wann &
+  Wo, footer, contact/phone/address, site image slots, legal links.
+- Legal `/impressum/` and `/datenschutz/` pages from `LegalPage`.
+- Fixed section anchors and mobile navigation; skip link; semantic headings; accessible
+  labels/alt; no external fonts/maps/trackers; lazy image attributes and dimensions.
+- Central contact/address/phone and derived directions link; no embedded map; hours line breaks.
+- SEO titles/meta descriptions, canonical links, sitemap, robots, dashboard noindex behavior;
+  permanent redirects from all 8.1 URLs (with/without trailing slash).
+- A07 "view public page" links in dashboard to the corresponding anchors.
+- No public gallery yet (WP-11) and no public announcements yet (WP-12); those sections must
+  not render broken/empty containers during this intermediate state.
+
+**Requirement IDs:** F01, F02, F03, F04, F05, F07, F08, F10, F11, C03, C04, C06 (public
+rendering), A07, NF01, NF02, NF03, NF04, NF05, NF08, NF09, S12 (public exposure tests).
+
+**Dependencies:** WP-01, WP-02, WP-04, WP-05, WP-06, and G2 (design approval for final visual
+implementation). WP-09 is not required to build the static portion.
+
+**Deliverables**
+- Public views/templates, header/footer, navigation, legal templates and responsive styling.
+- SEO/robots/sitemap and redirect URLs with tests.
+- Dashboard links to public anchors.
+- Responsive/manual check report for 360/768/1440.
+
+**Acceptance criteria**
+- The one-pager is usable at 360, 768 and 1440 CSS pixels without horizontal scrolling; the
+  navigation reaches the fixed sections.
+- Phone and full address are visible without scrolling on standard desktop and smartphone
+  views; the phone link is valid and the CTA uses `tel:` (no booking form).
+- Stored welcome/hier/title/legal text and images appear in the right sections; allowed rich
+  formatting is preserved and unsafe HTML is not executed.
+- Opening-hours line breaks and all central contact data are consistent and updated from one
+  source.
+- The directions link is clearly labelled and external; no map iframe or third-party script is
+  loaded before clicking. Footer reaches both legal pages.
+- Legacy paths return 301 to the specified anchors/targets; sitemap/robots include the intended
+  public/private paths; dashboard/admin have noindex.
+- No analytics, tracking, external fonts or embedded maps are present.
+
+**Required tests**
+- Public view response for each section and legal page; content/escaping.
+- Contact consistency after editing settings; phone href normalization.
+- Hours line-break rendering.
+- No third-party iframe/script/map in rendered HTML; external directions URL uses the current
+  address.
+- Redirect status/Location for every 8.1 path, with and without trailing slash.
+- sitemap/robots contents; noindex headers for dashboard/admin.
+- Mobile navigation and keyboard/focus manual checks.
+- Responsive widths manual or browser check.
+
+**Known risks**
+- Final visual design must be approved before the styling is finalized (G2); this package can
+  merge structural templates with neutral tokens but not be called visually final.
+- Legacy URL list is taken from requirements; unknown old paths need Product Owner confirmation.
+- External directions provider choice affects privacy wording and URL generation.
+
+---
+
+### WP-11 – Public gallery, responsive images and lightbox
+
+**Objective:** Integrate the published gallery into the public page with the stored order,
+performance-conscious image loading and a keyboard-accessible enlarged view.
+
+**Scope**
+- Public gallery section using `GalleryItem` published query ordered by `sort_order, id`;
+  gallery heading/intro from `SectionContent(impulse)`.
+- `srcset`/`sizes`, `loading="lazy"`, `decoding="async"`, intrinsic width/height, responsive
+  grid; first-image eager policy only if verified.
+- Native `<dialog>` lightbox with large variant loaded on open, close/prev/next, Escape,
+  focus return, keyboard controls; normal-image fallback link.
+- Hidden/deleted item exclusion and old public URL 404 verification; no empty gallery container.
+- Synthetic 50-image performance/responsive check.
+
+**Requirement IDs:** F06, G06, G10, NF03, NF04, S08, S12, NF07.
+
+**Dependencies:** WP-07, WP-08, WP-10.
+
+**Deliverables**
+- Public gallery template/partial, responsive image markup, lightbox JS and tests.
+- 50-image synthetic test case and manual mobile check notes.
+- Update to public query/tests for ordering and publication.
+
+**Acceptance criteria**
+- Published images appear in the stored order; hidden images are absent; no empty section
+  wrapper remains when there are no published images.
+- Images provide responsive candidates and intrinsic dimensions; non-viewport images are lazy;
+  opening the lightbox does not load all large variants and does not shift the page layout.
+- The enlarged view is keyboard-operable, closes with Escape/close button, returns focus, and
+  has an accessible name/alternative.
+- Hidden/deleted images are not reachable anonymously through old URLs; staff preview remains
+  available.
+- A 50-image gallery remains usable on a mobile viewport with no horizontal overflow.
+
+**Required tests**
+- Public gallery ordering/published filtering; hidden exclusion.
+- Render assertions for srcset/lazy/dimensions and absence of broken/empty container.
+- Dialog behavior manually in browser; JS can be covered by browser/manual checklist.
+- Public URL 200/404 after visibility change; deletion.
+- 50-image synthetic rendering/performance smoke.
+
+**Known risks**
+- Application-served images with no-cache may add request load; verify at target scale and
+  consider proxy handoff only with measurements.
+- Browser differences in `<dialog>`/contenteditable behavior require manual checks.
+- Without a design final, grid/aspect choices may change after G2.
+
+---
+
+### WP-12 – Public announcements display
+
+**Objective:** Show only active announcements within their inclusive date range, with no empty
+container and no background job.
+
+**Scope**
+- Public query/service for active announcements in `Europe/Zurich`, inclusive start/end.
+- Template rendering title/plain text with line breaks; omit section if none.
+- Time-zone boundary tests (start day, end day, inactive, future, expired).
+- Ensure no page cache/background scheduler is required; document the request-time rule.
+
+**Requirement IDs:** F09, M03, M04, M05, S05, NF07.
+
+**Dependencies:** WP-09, WP-10.
+
+**Deliverables**
+- Announcement query/service and public section template.
+- Tests for all date/active combinations and empty output.
+
+**Acceptance criteria**
+- A future announcement is invisible before start; visible on start and through end; invisible
+  after end, without re-saving or deployment.
+- Inactive announcements are never visible regardless of dates.
+- No public section/container is rendered when no announcement is valid.
+- Announcement title/text are escaped and line breaks preserved; time zone is explicitly
+  `Europe/Zurich`.
+
+**Required tests**
+- Boundary cases for `start_date == today`, `end_date == today`, before/after, inactive.
+- DST/time-zone regression tests with frozen or injected `today`.
+- Public HTML contains no announcement wrapper for empty results.
+- Editing/active state changes are reflected on next request without background jobs.
+
+**Known risks**
+- Caching in a future hosting layer could extend expired visibility; deployment docs prohibit
+  long-lived page caching unless invalidation is implemented.
+- Announcement body is plain text; if rich text is later wanted, a separate sanitizer scope is
+  required.
+
+---
+
+### WP-13 – Security hardening, production configuration, deployment and manual backup documentation
+
+**Objective:** Close the security/deployment checklist without committing to a hosting provider,
+and document and verify manual database backup/restoration.
+
+**Scope**
+- Production settings: `DEBUG=False`, required `SECRET_KEY`/`ALLOWED_HOSTS`, secure cookie and
+  CSRF settings, trusted proxy handling, security headers, logging configuration without
+  secrets, environment variable documentation; `python manage.py check --deploy`.
+- Deployment documentation: WSGI process, persistent SQLite and private media paths, static
+  collection, migrations, cache table, superuser/editor creation, reverse proxy boundaries,
+  no public media mapping, TLS/HTTPS, release and rollback steps, no automated deployment.
+- Manual backup/restore runbook: SQLite online backup and restore in a separate test
+  environment, integrity check, media paths, missing media fallback, backup location/ownership,
+  retention recommendations; record the test drill. No backup code, scheduler or service.
+- CI additions: deploy-check job, secret scan/ignore verification and dependency audit policy.
+- Documentation of accepted warnings (if any), with Product Owner decision.
+
+**Requirement IDs:** S01–S12 (closure and verification), S11, NF10, NF11, NF12, 12, 10.3
+(production/dev docs), NF06, NF09 (deployment redirect verification).
+
+**Dependencies:** WP-10, WP-11, WP-12 (the full public surface must exist to check it).
+
+**Deliverables**
+- Production settings and environment documentation.
+- `docs/DEPLOYMENT.md` and `docs/BACKUP.md` (or README sections) with concrete commands and
+  prerequisites; no provider-specific commitment.
+- Backup/restore test record in a separate test environment.
+- CI deploy-check and audit jobs; security configuration tests.
+
+**Acceptance criteria**
+- `python manage.py check --deploy` runs with production-like variables; all warnings are fixed
+  or documented as consciously accepted risks with a rationale.
+- Production configuration rejects missing secrets, DEBUG true, insecure cookies and missing
+  allowed hosts; HTTPS/proxy settings are explicitly documented.
+- Deployment instructions cover migrate, cache table, collectstatic, WSGI restart, static
+  serving, private media non-exposure and manual release approval.
+- The backup runbook can be followed to create a consistent SQLite backup and restore it into
+  a test environment; media path dependencies and re-upload fallback are documented.
+- No automated backup/deploy/hosting feature is added.
+
+**Required tests**
+- Settings tests for production safety flags and required environment values.
+- Security header/cookie assertions in a production-config test client.
+- `check --deploy` CI command.
+- Existing security suite re-run; secret/ignore checks.
+- Manual backup/restore drill report; commands run and results recorded.
+- Confirm `STATIC_ROOT` and `PRIVATE_MEDIA_ROOT` are distinct and private media is not mapped.
+
+**Known risks**
+- Actual hosting may impose different proxy, filesystem or logging constraints; docs must be
+  revisited when hosting is chosen.
+- Manual restore has human error risk; the separate-environment drill and checklist mitigate it.
+- Any remaining deploy-check warning needs explicit Product Owner acceptance, not silent suppression.
+
+---
+
+### WP-14 – Integration acceptance, QA and requirement verification
+
+**Objective:** Verify the complete system against the agreed acceptance scenarios, security
+matrix and non-functional checks, and leave a clear release-readiness report.
+
+**Scope**
+- End-to-end tests for the scenarios in `REQUIREMENTS.md` 14.1: phone-first contact, text
+  change, hours, central images, gallery upload/order/hide/delete, holiday announcement,
+  permissions, upload/text security, legacy URLs, manual restore reference and operator task
+  usability.
+- Full permission/policy matrix, CSRF, direct URL and hidden media regression suite.
+- Manual responsive/accessibility checks at 360/768/1440; keyboard lightbox/editor; 50-image
+  gallery; browser checks; final content placeholder review.
+- Performance qualitative review and any approved target; no formal accessibility audit.
+- Final requirement traceability and known limitations; report SHOULD items not implemented.
+- No feature additions unless a Product Owner-approved correction is needed.
+
+**Requirement IDs:** NF01, NF02, NF04, NF07, S12, 14.1, 14.2, 10.3, NF08 (verification).
+
+**Dependencies:** WP-01 through WP-13.
+
+**Deliverables**
+- Integration test additions and a QA/acceptance checklist with actual results.
+- Requirement traceability matrix with pass/not-applicable/known-limitation entries.
+- Manual checks record for responsive, keyboard, focus, contrast, gallery and operator tasks.
+- Release-readiness summary for the Product Owner (no production deployment).
+
+**Acceptance criteria**
+- All MUST requirements in `REQUIREMENTS.md` have a mapped implementation and passing test or
+  documented manual acceptance. SHOULD items are either implemented or explicitly reported as
+  not implemented.
+- The 14.1 scenarios pass in a test environment using synthetic data.
+- No test is disabled or weakened to obtain a green result; known failures are reported.
+- No secrets, production data, customer photos, database files or backups are in the repo.
+- Product Owner can review the report and decide whether implementation can start/continue.
+
+**Required tests**
+- Full `python manage.py test` suite, deploy check, CSS freshness and dependency audit.
+- New integration tests for 14.1 and all S12 security cases.
+- Manual responsive/keyboard/browser checklist; 50-image gallery.
+- Manual backup/restore reference check (or reference to WP-13 drill).
+
+**Known risks**
+- Final design and legal content may change after tests; the report must state the tested
+  content/design version.
+- No numeric performance gate until hosting is chosen; only qualitative checks can be signed
+  off here.
+- JS behavior still relies on manual browser tests; no heavy browser framework is introduced.
+
+---
+
+## 2. Requirement traceability
+
+All MUST requirement IDs are mapped below. SHOULD IDs are included where implemented; items
+that remain unimplemented must be reported in WP-14.
+
+### 2.1 Functional requirements
+
+| ID | Priority | Work packages |
+|---|---|---|
+| F01 | MUST | WP-10 |
+| F02 | MUST | WP-10 |
+| F03 | MUST | WP-10 |
+| F04 | MUST | WP-10 |
+| F05 | MUST | WP-10 |
+| F06 | MUST | WP-11 |
+| F07 | MUST | WP-10 |
+| F08 | MUST | WP-10 |
+| F09 | MUST | WP-12 |
+| F10 | MUST | WP-10 |
+| F11 | SHOULD | WP-10 |
+
+### 2.2 Dashboard and authentication
+
+| ID | Priority | Work packages |
+|---|---|---|
+| A01 | MUST | WP-03 |
+| A02 | MUST | WP-03 |
+| A03 | MUST | WP-03, WP-05 |
+| A04 | MUST | WP-05, WP-06, WP-07, WP-09 |
+| A05 | MUST | WP-03, WP-05, WP-06, WP-07, WP-09 |
+| A06 | MUST | WP-03 |
+| A07 | SHOULD | WP-10 |
+| A08 | SHOULD | WP-05, WP-06, WP-07 |
+| A09 | MUST | WP-02, WP-03 |
+
+### 2.3 Editorial content and gallery
+
+| ID | Priority | Work packages |
+|---|---|---|
+| C01 | MUST | WP-02, WP-05, WP-10 |
+| C02 | MUST | WP-02, WP-05 |
+| C03 | MUST | WP-02, WP-05, WP-10 |
+| C04 | MUST | WP-02, WP-05, WP-10 |
+| C05 | MUST | WP-04, WP-06 |
+| C06 | MUST | WP-02, WP-05, WP-10 |
+| G01 | MUST | WP-04, WP-07 |
+| G02 | SHOULD | WP-07 |
+| G03 | MUST | WP-07 |
+| G04 | MUST | WP-08 |
+| G05 | SHOULD | WP-08 |
+| G06 | MUST | WP-04, WP-07, WP-11 |
+| G07 | MUST | WP-07 |
+| G08 | MUST | WP-04, WP-06, WP-07 |
+| G09 | MUST | WP-04 |
+| G10 | MUST | WP-11 |
+| G11 | MUST | WP-04, WP-07 |
+
+### 2.4 Announcements
+
+| ID | Priority | Work packages |
+|---|---|---|
+| M01 | MUST | WP-02, WP-09 |
+| M02 | MUST | WP-02, WP-09 |
+| M03 | MUST | WP-02, WP-12 |
+| M04 | MUST | WP-09, WP-12 |
+| M05 | MUST | WP-12 |
+
+### 2.5 Non-functional requirements
+
+| ID | Priority | Work packages |
+|---|---|---|
+| NF01 | MUST | WP-05, WP-06, WP-07, WP-10, WP-14 |
+| NF02 | MUST | WP-10, WP-14 |
+| NF03 | MUST | WP-01, WP-04, WP-10, WP-11 |
+| NF04 | MUST | WP-05, WP-10, WP-11, WP-14 |
+| NF05 | MUST | WP-01, WP-10 |
+| NF06 | MUST | WP-01, WP-02, WP-13 |
+| NF07 | MUST | WP-01 and every functional work package; WP-14 |
+| NF08 | SHOULD | WP-10 |
+| NF09 | MUST | WP-10 |
+| NF10 | MUST | WP-01, WP-13 |
+| NF11 | MUST | WP-01, WP-13 |
+| NF12 | MUST | WP-13 |
+
+### 2.6 Security requirements
+
+| ID | Priority | Work packages |
+|---|---|---|
+| S01 | MUST | WP-01, WP-13 |
+| S02 | MUST | WP-01, WP-13 |
+| S03 | MUST | WP-03, WP-05, WP-06, WP-07, WP-08, WP-09 |
+| S04 | MUST | WP-13 |
+| S05 | MUST | WP-02, WP-05, WP-09, WP-12 |
+| S06 | MUST | WP-03 |
+| S07 | MUST | WP-04, WP-06, WP-07 |
+| S08 | MUST | WP-04, WP-06, WP-07, WP-11 |
+| S09 | MUST | WP-05, WP-13 |
+| S10 | MUST | WP-01, WP-13 |
+| S11 | MUST | WP-01 (CI foundation), WP-13 |
+| S12 | MUST | WP-03, WP-04, WP-05, WP-07, WP-11, WP-14 |
+
+### 2.7 Other requirement sections
+
+| Requirement | Work packages |
+|---|---|
+| 8.1 legacy URLs / NF09 | WP-10 |
+| 10.3 development environment | WP-01, WP-13, WP-14 |
+| 12 manual backup/restoration / NF12 | WP-13, verified in WP-14 |
+| 14.1/14.2 acceptance and DoD | WP-14 |
+
+---
+
+## 3. Requirements needing clarification before or during implementation
+
+These are questions, not assumptions hidden in code. The architecture proposal records the
+corresponding defaults; the Product Owner should confirm or change them.
+
+1. **Editor choice (WP-02/WP-05):** Is the minimal contenteditable editor + strict `nh3`
+   allowlist acceptable, or is a maintained third-party editor required? The latter changes the
+   dependency/licence/JS scope.
+2. **Upload policy (WP-04/WP-07):** Confirm JPEG/PNG/WebP only, 15 MiB, 8,000 px/40 MP, 20 files
+   per batch, WebP variants and no HEIC. Confirm whether non-decorative images require alt text
+   at save time.
+3. **Gallery default (WP-07):** Confirm new gallery uploads start hidden and publishing is
+   explicit. Is a "publish selected" bulk action needed, or per-item only?
+4. **Site images (WP-06):** Confirm that saving a replacement title/salon/portrait image is
+   explicit publication (no separate publish checkbox). C05/A04 imply this; G11 mentions
+   explicit image approval generally.
+5. **Announcements (WP-09/WP-12):** Confirm plain text, both dates required, inclusive dates in
+   Europe/Zurich, active default true, order by start date. Is an open-ended (no end date)
+   announcement needed? If so, update requirements/model before WP-02.
+6. **Directions link (WP-10):** Confirm the external provider or whether the address alone
+   should be shown with a generic maps link. The proposal derives the link from central address
+   fields and loads nothing before click.
+7. **Design/branding (G2):** Logo files, colours, typography and any self-hosted font licence
+   must be approved. The toolkit currently has no brand assets.
+8. **Toolchain (G4):** The current sandbox lacks pip and Node/npm. Which approved image or
+   offline wheelhouse/npm cache should implementation use? This blocks WP-01 and every automated
+   test/CSS build until resolved.
+9. **Hosting and privacy (WP-13/G6):** Hosting, persistent volume, TLS/proxy, log retention,
+   media backup location and final privacy wording are not decided. The architecture is
+   provider-neutral; these items are required before production.
+10. **Legacy URLs (WP-10):** Confirm that the table in 8.1 is complete and that the new privacy
+    URL is `/datenschutz/`. Confirm both slash forms should be covered.
+11. **Roles (WP-03):** Confirm one editor group/account initially and separate technical-admin
+    accounts; confirm admin-only password resets.
+12. **URLs and session policy (WP-03/WP-10):** Confirm `/dashboard/`, `/anmelden/`, `/impressum/`
+    and `/datenschutz/` are acceptable paths, and whether the proposed 12-character password
+    minimum/session duration is suitable.
+13. **Content placeholders (G5):** Confirm whether unapproved placeholder text may appear in a
+    first non-public deployment. No placeholder implies approval for live publication.
+
+---
+
+## 4. PR and review process
+
+- Each work package is implemented on a branch from the current approved `main` and submitted
+  as one PR. The PR links to this roadmap, lists requirement IDs, scope, decisions, tests and
+  actual test results, and states limitations.
+- Tests and system checks must pass before review. Test results are reported as actually
+  executed; unavailable tests due to the sandbox/toolchain are reported, not hidden.
+- The Product Owner reviews and merges. Clawron never merges, deploys or changes repository
+  permissions. Commits, PR titles and descriptions are in English.
+- No production credentials, production database, customer photos, real personal data or
+  backups are used or committed. Test data is synthetic.
+- After a PR is merged, update the roadmap/README only for the completed package and move to the
+  next package. If a requirement or scope problem appears, stop and report it instead of
+  silently expanding scope.
+- Work package completion also requires documentation and migrations to be updated, no
+  unreviewed features, and no secrets committed (`REQUIREMENTS.md` 14.2).
+
+## 5. First action after approval
+
+Once this roadmap and `ARCHITECTURE.md` are approved, the first implementation step is WP-01,
+subject to the toolchain gate G4. No application code or dependency installation should begin
+before that approval.
