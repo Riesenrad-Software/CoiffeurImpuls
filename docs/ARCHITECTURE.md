@@ -63,14 +63,17 @@ section 19.
    no separate editorial version history is required.
 6. The operator's originals remain outside the application. The application stores its own
    sanitized master and derivative files; it does not need to preserve the uploaded raw file.
-7. The site's existing logo and brand colours will be supplied, with publication rights, before
-   frontend visual implementation. The architecture uses neutral design tokens until then.
+7. The preliminary public palette/dark direction and light dashboard direction are confirmed.
+   The original Impuls logo and final brand assets will be supplied by the Product Owner with
+   publication rights before final visual implementation; the logo is not redesigned or
+   committed. Neutral placeholders are used during development.
 8. No email is sent by the application. Password resets are performed by a technical
    administrator in Django Admin.
 9. Product Owner decisions recorded for this revision: Quill is the rich-text editor;
    `django-axes` provides brute-force protection; a request may upload at most five files;
-   image upload requests have an aggregate size limit; and the Product Owner will provide an
-   extended offline web-development sandbox. A08 remains SHOULD and is not reclassified.
+   image upload requests have the approved aggregate/size limits; and the verified extended
+   offline web-development sandbox is available for WP-01. A08 remains SHOULD and is not
+   reclassified.
 10. The private media directory is mandatory and never part of the public static tree. The
     Django app owning image models is named `media_assets` to avoid collisions with an upload
     directory or ignore patterns.
@@ -199,38 +202,40 @@ is only contacted after a visitor clicks it, never an embedded map (F08, NF05).
 
 ## 2. Technology stack and justification
 
-### 2.1 Proposed versions
+### 2.1 Approved versions
 
-Exact patch versions are pinned in `requirements.txt` and `package-lock.json` when the
-implementation starts; the versions below define the supported major/minor line.
+The approved versions below come from the offline sandbox-provided dependency sources and
+the approved infrastructure lockfile. They are pinned in `requirements.txt` and
+`package-lock.json` when the project is initialised.
 
-| Component | Proposed version | Notes |
+| Component | Approved version | Notes |
 |---|---|---|
-| Python | 3.13.x | Supported by Django 5.2 LTS; current sandbox has 3.13.5 |
-| Django | 5.2 LTS, 5.2.20 verified in local wheel metadata | Supported LTS; patch selected from verified wheelhouse |
+| Python | 3.13.5 | Approved sandbox Python; Django 5.2 LTS supports it |
+| Django | 5.2.20 | Approved LTS patch from the offline lockfile |
 | SQLite | Python's bundled SQLite (3.46 in current sandbox) | Preferred by requirements 10.2 |
 | Django Templates | Django built-in | Server-side rendering only |
-| Tailwind CSS | 4.x via official `@tailwindcss/cli` | Built locally; no CDN, no external fonts |
-| Node.js | 22 LTS (build/dev and CI only) | Needed for the local Tailwind/Quill asset build; not a runtime dependency |
-| Quill | 2.x, served locally | Rich-text editor; no CDN or runtime service |
-| Pillow | 12.x or newer (security-maintained stable line; do not assume 11.x); exact pin from verified wheelhouse | Decode, validate, re-encode, resize images |
-| nh3 | Current stable; exact pin from verified wheelhouse | Server-side HTML sanitizer, maintained |
-| django-axes | Current stable release compatible with Django 5.2 and Python 3.13; exact pin from verified wheelhouse | Login brute-force protection for dashboard and Admin |
+| Tailwind CSS / CLI | 4.3.5 via official `@tailwindcss/cli` 4.3.5 | Built locally; no CDN, no external fonts |
+| Node.js | 24.24.0 LTS (build/dev and CI only) | Approved sandbox Node; needed for Tailwind/Quill asset build, not production runtime |
+| Quill | 2.0.3, served locally | Rich-text editor; no CDN or runtime service |
+| Pillow | 13.0.0 | Approved offline wheel; decode, validate, re-encode, resize |
+| nh3 | 0.3.8 | Approved offline wheel; server-side HTML sanitizer |
+| django-axes | 9.1.1 | Approved offline wheel; login protection for dashboard and Admin |
+| asgiref | 3.14.0 | Transitive Django dependency (approved lockfile) |
+| sqlparse | 0.6.1 | Transitive Django dependency (approved lockfile) |
 | Django Auth | Built-in | Login, sessions, groups, permissions, admin |
 | WSGI server | Host-provided, or Gunicorn in the reference deployment | Not tied to a provider |
 | Tests | Django's built-in test runner | No test framework dependency |
 | CI | GitHub Actions | Public repository; per-PR checks |
 | License | AGPL-3.0 | Existing `LICENSE` |
 
-**Version verification available without network.** Local wheel metadata in `/wheelhouse`
-verifies Django 5.2.20 (requires Python >=3.10), with transitive `asgiref` 3.14.0 and
-`sqlparse` 0.6.1, plus `tzdata` 2026.6; their license metadata is recorded in section 14. The
-same wheelhouse does **not** currently contain Pillow, nh3, django-axes or django-ipware, and
-this sandbox has no Node/npm or npm cache. Those exact patch versions must therefore be
-selected from the provisioned extended offline environment (latest security-maintained
-release supporting Python 3.13 and Linux ARM64), recorded in `requirements.txt` and
-`package-lock.json`, and reviewed before WP-01. No exact patch is guessed here, and Pillow 11.x is
-not assumed current.
+**Version verification available without network.** The approved offline lockfile
+`/wheelhouse/coiffeurimpuls-py313-linux-arm64-v1.lock` and local wheel metadata verify:
+Django 5.2.20, pillow 13.0.0, nh3 0.3.8, django-axes 9.1.1, asgiref 3.14.0 and sqlparse
+0.6.1. Their metadata and licenses are recorded in section 14. Node 24.24.0, npm 11.21.3 and
+the approved npm catalogue verify Tailwind CLI 4.3.5 and Quill 2.0.3. No `django-ipware`
+wheel is required by django-axes 9.1.1 (it is only an optional `ipware` extra), and no
+`tzdata` wheel is in the approved lockfile; deployment is Linux and uses the system time-zone
+data. No version is guessed.
 
 **Language configuration.** All project-authored UI strings use Swiss Standard German
 spelling (`ss` rather than `ß`), with Swiss date, number and telephone conventions. Django is
@@ -252,10 +257,10 @@ available. Technical identifiers and code comments remain English.
   and a single editorial user. SQLite also makes manual, file-based backup simple. The
   architecture isolates database access behind Django ORM and settings so a later move to
   PostgreSQL remains possible without redesign, but no such move is planned.
-- **Tailwind CSS 4** supplies utility classes, responsive design and a small production CSS
+- **Tailwind CSS 4.3.5** supplies utility classes, responsive design and a small production CSS
   file. Tailwind is built locally and its output is committed, so production does not need Node
   and the runtime does not depend on a CDN.
-- **Quill 2** is the editor mandated by the Product Owner. Its JavaScript/CSS assets are
+- **Quill 2.0.3** is the editor mandated by the Product Owner. Its JavaScript/CSS assets are
   served from the project's static files, never from a CDN. Only a restricted toolbar and
   allowlisted formats are enabled; server-side sanitization and render-time sanitization
   remain mandatory because editor output is untrusted.
@@ -268,7 +273,9 @@ available. Technical identifiers and code comments remain English.
   sanitizer would be a security liability.
 - **django-axes** provides the Product Owner-selected database-backed login protection. It
   covers both the custom dashboard login and the standard Django Admin login without relying
-  on an external WAF or hosting-provider feature.
+  on an external WAF or hosting-provider feature. The approved lockfile does not include the
+  optional `django-ipware` extra; Axes 9.1.1 therefore uses its `REMOTE_ADDR` fallback unless
+  a separately approved client-IP mechanism is added (see section 7.3).
 - **JavaScript is limited to Quill, the gallery lightbox and the drag-and-drop ordering
   enhancement.** Buttons provide a no-drag alternative. No JS framework, bundler or client
   state library is introduced.
@@ -296,7 +303,8 @@ available. Technical identifiers and code comments remain English.
 ### 2.4 Dependency policy
 
 Only dependencies that directly implement a required capability are allowed: Django, Pillow,
-nh3, django-axes (with its transitive django-ipware), Quill, and build-time Tailwind/Node. A
+nh3, django-axes, their approved transitives (asgiref, sqlparse), Quill, and build-time
+Tailwind/Node. A
 new runtime dependency needs Product Owner approval and a written reason. Security fixes and
 LTS patch updates are handled as maintenance, not feature work.
 
@@ -360,7 +368,7 @@ LTS patch updates are handled as maintenance, not feature work.
 │   └── css/input.css           # Tailwind source and design tokens
 ├── docs/
 ├── requirements.txt
-├── requirements-dev.txt
+├── requirements-dev.txt        # optional; only approved dev/audit tools
 ├── package.json
 ├── package-lock.json
 ├── scripts/copy-vendor-assets.mjs
@@ -414,8 +422,9 @@ supports NF06 (understandable Django structure) and the shared-model requirement
 | `/sitemap.xml`, `/robots.txt` | SEO | Public |
 
 URL names are implementation details; section anchors and redirects are covered in section 5.
-`/impressum` (without slash) is handled by Django's normal slash handling to `/impressum/`; the
-legacy redirect table in 8.1 therefore resolves to the same legal page.
+`/impressum` (without slash) is an explicit permanent redirect to the canonical `/impressum/`
+legal page; the implementation does not rely only on Django's `APPEND_SLASH` behavior. Both
+forms are covered by URL and test configuration.
 
 ### 3.4 Template organization
 
@@ -754,11 +763,12 @@ alternative to phone booking.
 - `sitemap.xml` lists `/`, `/impressum/` and `/datenschutz/` with `lastmod` from the relevant
   `updated_at` values. `robots.txt` disallows `/dashboard/` and `/admin/` and points at the
   sitemap. Private/admin responses also carry `X-Robots-Tag: noindex, nofollow`.
-- The legacy paths from 8.1 are permanent 301 redirects:
+- The legacy paths from 8.1 are explicit permanent 301 redirects:
   `/willkommen` → `/#willkommen`, `/hier-jetzt` → `/#hier-jetzt`, `/wann-wo` → `/#wann-wo`,
-  `/impulse` → `/#impulse`, `/impressum` → the legal page. Both with and without a trailing
-  slash is handled explicitly because old links may omit the slash. Tests assert status 301 and
-  exact `Location`. The new `/datenschutz/` gets its own URL, as required.
+  `/impulse` → `/#impulse`, and `/impressum` → the canonical `/impressum/` legal page. Both
+  forms (with and without a trailing slash) are explicitly routed and tested; old links may
+  omit the slash, and correctness must not depend on `APPEND_SLASH`. Tests assert status 301
+  and exact `Location`. The new `/datenschutz/` gets its own URL, as required.
 - No tracking pixels, analytics, embedded maps, externally loaded fonts or third-party scripts
   (NF05). The directions interaction is an `<a href>` to an external map, only loaded after a
   click; the privacy page must disclose that external navigation.
@@ -796,6 +806,9 @@ names in its navigation:
 - Wann & Wo
 - Kontakt und Titelbild
 - Impressum und Datenschutz
+
+The dashboard uses the confirmed light, functional, usability-focused appearance; its layout
+is primarily desktop (see section 6.4 for the NF02/A08 distinction).
 
 Each navigation item goes to a form for that content area. The dashboard home is a short
 orientation page with links, recent update times and buttons to view the corresponding public
@@ -845,8 +858,10 @@ the form and preserves existing stored data (A05). The dashboard is not cached.
 - Forms use real `<label>` elements, error lists with links to fields, `aria-describedby`, and
   focus management. The first invalid field receives focus after a failed submit.
 - Navigation uses landmarks and a skip link; active section is indicated with `aria-current`.
-- The layout reflows at 360 px; upload controls, textareas and buttons are usable on small
-  screens (A08). Images are displayed as previews with explicit dimensions.
+- The editorial dashboard is primarily a desktop workspace. NF02 still requires it to be
+  checked at 360, 768 and 1440 CSS pixels without broken layouts/overflow; specialized
+  smartphone optimization of the editor and upload workflow is A08 SHOULD, not a MUST or
+  release blocker. Images are displayed as previews with explicit dimensions.
 - The drag-and-drop reorder has button alternatives ("nach oben"/"nach unten") that work
   without JavaScript and with keyboard (G05).
 - The gallery list shows status badges with text, not colour alone ("Sichtbar", "Ausgeblendet").
@@ -870,9 +885,10 @@ to `/admin/`; testing verifies that the operator receives 403/redirect and canno
 admin actions. Django Admin registers the content models for technical management. Rich text
 uses the same form/service sanitizer and render-time rich-text tag (Admin may show a plain
 textarea instead of Quill; security does not depend on the widget); image creation/replacement
-in Admin uses the same upload service/forms, not raw file fields, so the security guarantees
-do not depend on which UI is used. Technical admins can create users, reset passwords and
-assign the editor group.
+and individual/bulk deletion in Admin use the same upload/deletion services and feedback,
+not raw file fields or direct ORM deletes, so the security and cleanup guarantees do not
+depend on which UI is used. Technical admins can create users, reset passwords and assign the
+editor group.
 
 The technical admin is not the operator's primary interface. It may expose model internals,
 which is acceptable for technical staff and excluded from operator navigation. Admin URLs are
@@ -927,6 +943,11 @@ S06 requires failed login attempts to be limited. The Product Owner selected
 the Django database. No custom throttle, cache table, Redis, external WAF or hosting-provider
 feature is used.
 
+- **Baseline before Admin exposure.** WP-01 activates the Axes app/backend/middleware with
+  basic protection for Django Admin login before WP-02 makes `/admin/` content available.
+  WP-03 completes the custom dashboard login integration, lockout template, proxy/client-IP
+  behavior, recovery commands and full tests. Any admin login endpoint is therefore protected
+  by Axes before it is exposed by the project.
 - **Both login surfaces are covered.** The operator dashboard login at `/anmelden/` and the
   technical Django Admin login at `/admin/login/` use Django's authentication path with the
   Axes backend/middleware active. The dashboard login is a small `LoginView` subclass, not a
@@ -935,25 +956,41 @@ feature is used.
 - **Rules.** The initial configuration is five failed attempts within the Axes inspection
   window, a one-hour cooldown (`AXES_COOLOFF_TIME`), and reset-on-success
   (`AXES_RESET_ON_SUCCESS=True`). The lockout key combines the normalized username and the
-  client IP using the pinned Axes version's `AXES_LOCKOUT_PARAMETERS`; this avoids a remote
-  attacker trivially locking a known username from every IP, while still limiting a repeated
-  attempt from one source. The exact parameter syntax is validated in tests against the
-  pinned release. An IP-only secondary threshold may be enabled only if it is documented and
-  tested; it is not a hidden default.
+  client IP using `AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]` (validated against
+  the pinned release in tests); this avoids a remote attacker trivially locking a known
+  username from every IP, while still limiting a repeated attempt from one source. An IP-only
+  secondary threshold may be enabled only if it is documented and tested; it is not a hidden
+  default.
 - **Temporary blocking and messages.** A blocked login returns the same generic German message
   for known and unknown usernames ("Zu viele fehlgeschlagene Anmeldeversuche. Bitte versuchen
   Sie es später erneut.") via a custom lockout template/response, without user enumeration or
   disclosure of the remaining time. Normal bad credentials use Django's generic
   invalid-credentials message. Passwords are never logged.
-- **Trusted proxies.** Axes uses `django-ipware` for client IP resolution. Forwarded headers
-  are trusted only when the deployment explicitly configures the known proxy hop count/trusted
-  proxy settings supplied by the pinned Axes/ipware versions. Without that configuration the
-  raw `REMOTE_ADDR` is used; arbitrary `X-Forwarded-For` headers from clients are not trusted.
-  The deployment runbook documents how to set this and includes tests for direct and
-  proxied requests.
+- **Client-IP limitation / trusted proxies.** The approved dependency tree does not include
+  the optional `django-ipware` extra (django-axes 9.1.1 only declares it under the `ipware`
+  extra). With the approved tree Axes therefore uses its `REMOTE_ADDR` fallback; arbitrary
+  `X-Forwarded-For` headers from clients are not trusted. Behind a reverse proxy, all
+  requests may share the proxy address, so the combined username+IP lockout becomes
+  effectively per username rather than per real client IP. This limitation is accepted and
+  documented; it still limits repeated attempts against an account but does not provide
+  distributed-attack protection. If the deployment needs a distinct trusted client IP, the
+  Product Owner must explicitly approve an additional dependency such as `django-ipware` or a
+  reviewed client-IP callable; it must not be silently added. Tests cover direct requests and
+  the configured behavior without header trust.
+- **Retention and data minimization.** Axes stores `AccessAttempt` rows containing username,
+  IP address, user agent, path, timestamps and masked request data (password fields are
+  cleansed by Axes). The approved configuration disables `AccessLog` (`AXES_DISABLE_ACCESS_LOG
+  = True`) and leaves `AccessFailureLog` disabled (its default), so successful-login audit
+  history is not accumulated. `AccessAttempt` rows are removed by Axes' cooldown cleanup on
+  subsequent authentication activity and can be cleared manually with `axes_reset`/
+  `axes_reset_username`/`axes_reset_ip` commands; they are not subject to an automatic
+  scheduler. The privacy statement must describe these login-attempt records, and the
+  technical administrator should clear them with the documented manual maintenance commands
+  when appropriate. This is a retention limitation, not an automated background feature.
 - **Recovery.** Cooldown expiry restores access automatically. A technical administrator can
-  clear an entry with the Axes management commands (for example `axes_reset` or the
-  username/IP-specific reset command provided by the pinned version) from the server; this
+  clear an entry with the Axes management commands (`axes_reset`, `axes_reset_username`,
+  `axes_reset_ip`, `axes_reset_ip_username`, plus the log reset commands if enabled) from the
+  server; this
   recovery path is documented and does not require a new dashboard feature, email
   infrastructure or external service. There is no permanent account lockout and no password
   reset by email. The operator can wait for the cooldown or ask the technical administrator
@@ -1087,6 +1124,15 @@ form where practical). Quill's own browser support is accepted only after these 
 browser can load the form but cannot run Quill, the textarea fallback remains available and
 the server rejects unsafe HTML.
 
+**Known Quill advisory and client-side testing.** Quill 2.0.3 has the known XSS advisory
+CVE-2025-15056, consciously accepted for development only. Before production approval the
+implementation must assess it against this restricted toolbar/integration and threat model,
+include client-side XSS regression tests, and not rely exclusively on server-side `nh3`. Do
+not automatically upgrade, downgrade or replace the approved version; report findings and
+obtain Product Owner approval for a version change. Formatting preservation across repeated
+Quill edit/save/reload cycles is also regression-tested so server sanitization and semantic
+HTML do not silently lose allowed bold/italic/list/link formatting.
+
 ### 8.5 Other text fields
 
 Multiline plain-text fields (opening hours, announcements) are escaped and rendered with line
@@ -1100,9 +1146,9 @@ section; unknown POST keys are ignored.
 
 ## 9. Image uploads, optimization, storage and access control
 
-### 9.1 Accepted files and limits (proposed defaults)
+### 9.1 Accepted files and limits (approved limits)
 
-| Parameter | Proposed default | Rationale |
+| Parameter | Approved default | Rationale |
 |---|---|---|
 | Accepted formats | JPEG, PNG, WebP | Common raster photo formats named in requirements; SVG/HTML/executable/GIF are not accepted |
 | Max upload size | 15 MiB per file | Covers phone/camera photos while bounding resource use |
@@ -1116,10 +1162,15 @@ section; unknown POST keys are ignored.
 | Max pixels checked | 40,000,000 | Lower than Pillow's default safety limit; explicit check before decode |
 
 All limits are settings (environment/config) so the Product Owner can adjust them without
-code changes if needed; the initial values are documented in the README and `.env.example` as
-non-secret configuration. The batch limit of five is a confirmed Product Owner decision. The
+code changes if needed; the approved values are documented in the README and `.env.example`
+as non-secret configuration. The five-file, 15 MiB, 40 MiB aggregate and 40 megapixel limits
+are confirmed Product Owner decisions. The
 aggregate limit is enforced by the application before processing, and the reverse proxy's
-request-body limit must be configured at least as high but no higher than necessary; tests
+request-body limit **must** be configured at least as high but no higher than necessary.
+Django's built-in `DATA_UPLOAD_MAX_NUMBER_FILES` (set to the approved batch count) is an
+additional low-effort multipart safeguard, not the primary enforcement; the application count,
+aggregate-size and individual-size checks remain authoritative. No custom streaming upload
+handler, queue, worker or extra infrastructure is introduced solely for these limits. Tests
 cover exactly five files, six files and a request over 40 MiB. HEIC is intentionally
 unsupported (decoder/library cost and licensing); the UI explains accepted formats. The owner
 must export HEIC photos as JPEG if necessary.
@@ -1161,7 +1212,10 @@ Pillow to generate synthetic JPEG/PNG/WebP files; no real photos or customer dat
 
 `PRIVATE_MEDIA_ROOT` is a configured filesystem directory outside the repository and outside
 `STATIC_ROOT`. A custom private storage class refuses to produce URLs. A gallery or site image
-is never exposed by a static `/media/...` mapping.
+is never exposed by a static `/media/...` mapping. There is no public `MEDIA_URL` route and no
+`django.views.static.serve`/development media mapping for private files. Deployment checks
+assert that `PRIVATE_MEDIA_ROOT` and `STATIC_ROOT` are distinct and that no path under
+`PRIVATE_MEDIA_ROOT` is collected by `collectstatic` or served by the reverse proxy.
 
 Public delivery endpoint:
 
@@ -1237,13 +1291,19 @@ handoff can be added behind a setting while keeping the same authorization check
 
 ### 9.5 Deletion and replacement
 
+- **Single path for all callers.** Dashboard replacement, individual gallery/image deletion
+  and Django Admin deletion (including `delete_selected` bulk actions) must call the same
+  `media_assets.services` functions. Admin `ModelAdmin.delete_model`/`delete_queryset` and
+  bulk actions are overridden or disabled so no ORM/file delete can bypass transaction,
+  publication, feedback or orphan-cleanup handling. `MediaAsset` admin has no raw file/delete
+  path. Tests cover Admin individual and bulk deletion.
 - `media_assets.services.delete_unreferenced_asset(asset)` checks all gallery/site references and, if
   none remain, deletes the asset row and variant rows; file deletion is scheduled with
   `transaction.on_commit` so a rolled-back transaction never removes files needed by the old
   state.
 - Gallery deletion deletes the `GalleryItem` via the service and then removes the asset if
-  unreferenced. It removes the master and all variants; no orphan variant is left in the
-  production media store.
+  unreferenced. It attempts to remove the master and all variants; on unlink failure it
+  reports incomplete physical cleanup and leaves the orphan for the documented command.
 - Site image replacement points the slot to the newly processed asset, then deletes the old
   asset if it is no longer referenced. An upload/processing failure does not change the slot or
   delete the old files.
@@ -1252,7 +1312,10 @@ handoff can be added behind a setting while keeping the same authorization check
 - **Filesystem cleanup failures are non-fatal to public withdrawal but are recorded.** If a
   master or variant file cannot be unlinked (permissions, transient I/O or a missing file), the
   database deletion/replacement still occurs and the asset is immediately non-public; the
-  failure is logged with a generated path (never file bytes or user-supplied names). A later
+  failure is logged with a generated path (never file bytes or user-supplied names). The
+  service reports a distinct result (for example "public withdrawn; physical cleanup
+  incomplete") and the dashboard/Admin presents German feedback that physical cleanup is
+  incomplete. It must **not** report complete physical deletion as successful. A later
   public request cannot reach the orphan because no `MediaAsset`/`ImageVariant` row remains.
   The implementation provides a manual management command,
   `python manage.py cleanup_orphan_media` (dry-run by default, `--delete` to remove), which
@@ -1346,9 +1409,11 @@ gallery section is omitted or renders its editable heading/intro without an empt
 Delete is a two-step action: the list/edit view shows a German confirmation with the image
 preview and warning that it is removed from management, public display and storage. Confirming
 POSTs to the delete view, which checks permission, deletes the `GalleryItem` and then the asset
-and all variants if unreferenced. The list shows a success message. Cancel is a link back. A
-direct POST without confirmation is still a valid authorized request guarded by CSRF/permission;
-the confirmation is a UX control, not the security boundary.
+and all variants if unreferenced. If physical file cleanup succeeds, the list shows a success
+message; if an unlink fails, public access is already withdrawn but the message says physical
+cleanup is incomplete and never claims full deletion. Cancel is a link back. A direct POST
+without confirmation is still a valid authorized request guarded by CSRF/permission; the
+confirmation is a UX control, not the security boundary.
 
 ---
 
@@ -1462,14 +1527,14 @@ The Product Owner must review production settings, dependencies and hosting logs
 
 ### 13.1 Build design
 
-- Tailwind CSS 4 is the only CSS framework. Source is `assets/css/input.css`, using Tailwind's
+- Tailwind CSS 4.3.5 is the only CSS framework. Source is `assets/css/input.css`, using Tailwind's
   CSS-first import and a small set of design tokens for brand colours, spacing, typography and
   focus rings.
 - Content scanning covers `templates/`, `dashboard/templates/` and the small JS files. Dynamic
   class names are avoided; classes toggled by JS are present in source or explicitly safelisted.
 - The official `@tailwindcss/cli` is run through `npm run build:css` (minified output for
-  static assets). `package.json` and `package-lock.json` pin exact versions; Node 22 LTS is
-  used in development and CI.
+  static assets). `package.json` and `package-lock.json` pin exact versions; Node 24.24.0
+  LTS is used in development and CI.
 - The pinned `quill` package provides the editor JavaScript and Snow CSS. A small Node script
   (`scripts/copy-vendor-assets.mjs`, `npm run build:vendor`) copies the exact package files
   and Quill's license notice into `static/vendor/quill/`. No CDN or runtime download exists.
@@ -1487,11 +1552,25 @@ The Product Owner must review production settings, dependencies and hosting logs
 
 ### 13.2 Tailwind configuration and brand
 
-`input.css` defines `@theme` tokens such as `--color-brand-*`, focus colours and spacing
-scales. Actual hex values await the approved design/logo assets. Until then, neutral tokens
-keep templates functional. Design review is a prerequisite for the final public visual
-implementation (requirements section 15/open decisions); this architecture does not invent a
-brand palette.
+`input.css` defines `@theme` tokens and the confirmed preliminary palette:
+
+| Token | Value | Use |
+|---|---|---|
+| Primary background | `#18181B` | Public site base |
+| Secondary surface | `#27272A` | Cards/surfaces |
+| Brand accent | `#DF1017` | Important actions and accents, restrained |
+| Primary text | `#F5F5F4` | Main text |
+| Secondary text | `#B4B4B8` | Supporting text |
+| Border/divider | `#3F3F46` | Dividers and boundaries |
+
+The public site has a modern, elegant dark appearance with generous spacing, prominent
+photography, clear typography, sufficient contrast and a prominent telephone CTA. The
+editorial dashboard is light, functional and usability-focused. The original Impuls logo is
+obtained by the Product Owner; the preferred variant retains red Impuls lettering with an
+off-white Coiffure wordmark on dark backgrounds. The original mark must not be redesigned or
+committed to the public repository; development uses neutral placeholders and deployment
+supplies separately provisioned branding assets. Final layout and visual design remain
+subject to Product Owner approval. No additional design features or dependencies are added.
 
 Tailwind is used for:
 - responsive header/mobile navigation,
@@ -1521,8 +1600,10 @@ passed via `data-*` attributes or `json_script` and never interpolated into exec
 
 ### 13.4 Responsive and accessibility checks
 
-Design and implementation are checked at 360, 768 and 1440 CSS pixels (NF02), with no
-horizontal scrolling. Keyboard-only navigation, visible focus, skip link, semantic landmarks,
+The public site is fully responsive at 360, 768 and 1440 CSS pixels with no horizontal
+scrolling. The editorial dashboard is checked at the same widths for NF02 without broken
+layouts/overflow; specialized smartphone editor/upload optimization remains A08 SHOULD.
+Keyboard-only navigation, visible focus, skip link, semantic landmarks,
 heading order, form labels/errors, contrast and alt text are checked manually (NF04). The
 mobile menu must not cover the phone/address or obscure content (F02, F11). These checks are
 part of the PR acceptance and final manual acceptance, not an automated CSS screenshot suite.
@@ -1538,72 +1619,93 @@ sanitizer still provide a safe form. No legacy browser support is assumed.
 
 - `requirements.in` names direct runtime dependencies; `requirements.txt` contains exact
   versions for all runtime packages.
-- **Direct runtime dependencies:** Django 5.2 LTS (5.2.20 verified in local wheel metadata),
-  Pillow, nh3 and django-axes. `django-axes` brings its transitive `django-ipware`.
-- **Django transitives:** `asgiref` 3.14.0, `sqlparse` 0.6.1 and (for portability) `tzdata`
-  2026.6 are present in the evaluated wheelhouse. Exact versions from the provisioned
-  wheelhouse are pinned too; no transitive package is left floating.
-- **Development/CI-only tools:** the Django test runner is built in. Optional coverage and
-  `pip-audit` tooling are pinned in `requirements-dev.txt`; if the offline CI environment runs
-  them, their transitive wheels must also be in the approved wheelhouse. The application does
-  not require pytest, a database server, Redis, a task queue or a cache server.
+- **Approved direct runtime dependencies:** Django 5.2.20, Pillow 13.0.0, nh3 0.3.8 and
+  django-axes 9.1.1. Their complete approved tree is the six-package lockfile
+  `/wheelhouse/coiffeurimpuls-py313-linux-arm64-v1.lock`.
+- **Approved transitives:** `asgiref` 3.14.0 and `sqlparse` 0.6.1. No `django-ipware` is
+  required by django-axes 9.1.1 (it is only an optional `ipware` extra); no `tzdata` wheel is
+  in the lockfile (the Linux deployment uses system time-zone data). No transitive package is
+  left floating.
+- **Development/CI-only tools:** the Django test runner is built in. Do not assume pytest,
+  coverage, `pip-audit` or other dev/audit tools are installed or approved; a dev tool may be
+  added only after Product Owner approval and verification in the approved offline/CI
+  environment. The application does not require a database server, Redis, a task queue or a
+  cache server.
 - `package.json` / `package-lock.json` pin the build-time `tailwindcss`,
-  `@tailwindcss/cli` and `quill` packages and their full transitive tree. Node is not a
-  production runtime dependency; generated CSS and local Quill assets are committed.
+  `@tailwindcss/cli` 4.3.5 and `quill` 2.0.3 packages and their full transitive tree. Node is
+  not a production runtime dependency; generated CSS and local Quill assets are committed.
 - `README.md` documents virtual-environment creation, offline installation from the wheelhouse,
   environment variables, migration, superuser/editor setup, test command and CSS/vendor
   asset builds. There is no cache-table creation step; `migrate` creates django-axes tables.
-- Python is 3.13.x; Django is 5.2 LTS. Major upgrades (including Pillow, nh3 or django-axes)
-  require a maintenance PR and security review; LTS/security patch updates are applied after
-  tests.
+- Python is 3.13.5; Django is 5.2.20. Major or patch upgrades (including Pillow, nh3 or
+  django-axes) require a maintenance PR and security review; no automatic upgrade, downgrade
+  or replacement is performed.
 
 ### 14.2 Version verification and platform support
 
-The current planning container exposes only Python 3.13.5, Git and SQLite; it has no pip,
-Node/npm or npm cache. Local wheel metadata under `/wheelhouse` verifies:
+The approved dependency metadata is available locally. The infrastructure lockfile contains
+exactly these six Python distributions:
 
-| Package | Verified available | Metadata |
-|---|---|---|
-| Django | 5.2.20 | Requires Python >=3.10; license BSD-3-Clause; LTS line |
-| asgiref | 3.14.0 | Requires Python >=3.11; BSD-3-Clause |
-| sqlparse | 0.6.1 | Requires Python >=3.10; BSD |
-| tzdata | 2026.6 | Apache-2.0 |
+| Package | Approved version | Type | Metadata |
+|---|---|---|---|
+| Django | 5.2.20 | Direct | Requires Python >=3.10; BSD-3-Clause; requires asgiref>=3.8.1 and sqlparse>=0.3.1 |
+| Pillow | 13.0.0 | Direct | Requires Python >=3.11; MIT-CMU; Linux ARM64 wheel |
+| nh3 | 0.3.8 | Direct | Requires Python >=3.9; MIT; Linux ARM64 wheel |
+| django-axes | 9.1.1 | Direct | Requires Python >=3.11; MIT; requires Django>=5.2 and asgiref>=3.6.0; `django-ipware` is only an optional extra |
+| asgiref | 3.14.0 | Transitive | Requires Python >=3.11; BSD-3-Clause |
+| sqlparse | 0.6.1 | Transitive | Requires Python >=3.10; BSD |
 
-The same wheelhouse does **not** currently contain Pillow, nh3, django-axes or django-ipware,
-and no npm package metadata is available. The Product Owner has confirmed an extended sandbox
-will be provisioned. Before implementation, select and pin the latest security-maintained
-releases that explicitly support Python 3.13 and Linux ARM64 from that approved environment.
-In particular, **do not assume Pillow 11.x is current**; Pillow 11.x is not selected or
-described as current here. Candidate selections are Pillow 12.x or newer, current stable nh3,
-and the current django-axes release supported for Django 5.2/Python 3.13, with
-exact patches recorded from wheel metadata and platform wheel availability. This verification
-uses the approved offline cache; it does not use network bypass or source builds requiring
-unapproved toolchains.
+The runtime infrastructure is verified as Python 3.13.5, pip 26.3.1, Node 24.24.0 LTS,
+npm 11.21.3, Git 2.47.3 and Debian 13 ARM64. No additional dev/audit package is assumed.
+The package versions above must match the project's `requirements.txt`/lockfile; any change
+requires Product Owner approval and security review.
+
+Approved npm direct packages are `tailwindcss` 4.3.5, `@tailwindcss/cli` 4.3.5 and `quill`
+2.0.3. The approved catalogue lockfile's transitive closure for those packages includes
+`@tailwindcss/node` 4.3.5, `@tailwindcss/oxide` 4.3.5, `@parcel/watcher` 2.6.0,
+`lightningcss` 1.33.0, `enhanced-resolve` 5.27.3, `jiti` 2.7.0, `mri` 1.2.0, `picocolors`
+1.1.1, `tapable` 2.3.6, `eventemitter3` 5.0.4, `lodash-es` 4.18.1, `parchment` 3.0.0,
+`quill-delta` 5.1.0, `lodash.clonedeep` 4.5.0 and `lodash.isequal` 4.5.0 (plus their small
+transitive utilities). Linux ARM64 optional packages include
+`@tailwindcss/oxide-linux-arm64-gnu` 4.3.5, `lightningcss-linux-arm64-gnu` 1.33.0 and
+`@parcel/watcher-linux-arm64-glibc` 2.6.0. The project `package-lock.json` is the exact
+record; the catalogue lockfile is not copied into the repository.
 
 ### 14.3 Supported tooling matrix
 
 | Tool | Role | Production runtime | Dev/CI |
 |---|---|---|---|
-| Python 3.13 | Interpreter | required | required |
-| Django 5.2 LTS | Framework | required | required |
-| Pillow | Image processing | required | required |
-| nh3 | HTML sanitization | required | required |
-| django-axes (+ django-ipware) | Login protection | required | required |
+| Python 3.13.5 | Interpreter | required | required |
+| Django 5.2.20 | Framework | required | required |
+| Pillow 13.0.0 | Image processing | required | required |
+| nh3 0.3.8 | HTML sanitization | required | required |
+| django-axes 9.1.1 | Login protection | required | required |
 | SQLite | Database | required (bundled) | required |
-| Node 22 LTS | Tailwind/Quill asset build | not required | required |
-| Tailwind CLI 4.x | CSS build | not required | required |
-| Quill 2.x | Rich-text assets | assets committed | copy from npm |
+| Node 24.24.0 LTS | Tailwind/Quill asset build | not required | required |
+| Tailwind CLI 4.3.5 | CSS build | not required | required |
+| Quill 2.0.3 | Rich-text assets | assets committed | copy from npm |
 | Git | Source control | deployment artifact only | required |
 | GitHub Actions | CI | not needed on server | required for PR checks |
 
 ### 14.4 Update and vulnerability policy
 
-- CI runs `pip-audit -r requirements.txt` (or equivalent approved audit) and reports known
-  vulnerabilities. A failing audit blocks merge unless the Product Owner records an accepted
-  risk with rationale and follow-up date. CI may use its normal network-backed package index
-  for audit; the application makes no outbound calls. Offline development uses the same pins.
+- CI-run dependency security auditing (Python and npm) is required as an external review
+  step; if `pip-audit` or npm audit is used in CI, it must be separately approved/available in
+  that CI environment. Offline sandbox installation uses `--no-audit` so it can complete
+  without network access; `--no-audit` does not eliminate the external security review.
+  A failing audit blocks merge unless the Product Owner records an accepted risk with
+  rationale and follow-up date. The application makes no outbound calls at runtime.
 - Django, Pillow, nh3 and django-axes security releases are applied promptly to their
-  supported lines. Tailwind/Quill/Node are pinned and audited at the npm level.
+  supported lines only after Product Owner approval. Tailwind/Quill/Node are pinned and
+  audited at the npm level.
+- **Known advisories requiring assessment.** Quill 2.0.3 has known XSS advisory
+  CVE-2025-15056; it is consciously accepted for development only and does not authorize
+  production use without an integration/threat-model assessment. The Quill integration must
+  add client-side XSS regression tests and must not rely on server-side `nh3` alone; the
+  advisory must be reassessed before production approval. Known Pillow security advisories
+  for 13.0.0 must also be reassessed before production deployment. Do not automatically
+  upgrade, downgrade or replace these approved packages; report findings and obtain Product
+  Owner approval before changing versions.
 - No dependency is added for a feature the standard library or Django provides. The runtime
   set is now four direct packages (Django, Pillow, nh3, django-axes), each with a specific
   requirement justification.
@@ -1620,13 +1722,11 @@ with distributing the combined application under AGPL-3.0:
 | Django | BSD-3-Clause | Permissive; compatible |
 | asgiref | BSD-3-Clause | Permissive; compatible |
 | sqlparse | BSD | Permissive; compatible |
-| tzdata | Apache-2.0 | Permissive; compatible; include notices |
-| Pillow | HPND (historical permissive license) | Permissive; compatible; verify exact license file from pinned wheel |
+| Pillow | MIT-CMU (wheel metadata) | Permissive; compatible |
 | nh3 | MIT | Permissive; compatible |
 | django-axes | MIT | Permissive; compatible |
-| django-ipware | MIT | Permissive; compatible (verify in wheel metadata) |
 | Quill | BSD-3-Clause | Permissive; ship Quill's LICENSE with local assets |
-| Quill transitive JS packages (for example parchment, quill-delta, event-emitter, lodash.*) | Permissive BSD/MIT per lockfile; verify exact versions | Include in generated npm license inventory |
+| Quill transitive JS packages (eventemitter3, lodash-es, parchment, quill-delta and quill-delta's lodash.* dependencies) | MIT/BSD/ISC per lockfile | Include exact versions in generated npm license inventory |
 | Tailwind CSS / CLI | MIT | Build-only; permissive |
 | Lightning CSS (Tailwind transitive) | MPL-2.0 | Build-only; file-level copyleft is compatible with AGPL use; retain notices and verify lockfile |
 | Node/npm | MIT | Build-only toolchain |
@@ -1713,87 +1813,108 @@ These tests are required in the implementing PRs and are not optional:
    reviewed. `DEBUG=False` and secure cookie settings are asserted.
 10. `django-axes` rejects repeated failures on both `/anmelden/` and `/admin/login/`, uses
     generic messages that do not disclose whether a username exists, honors the cooldown, and
-    the documented reset command recovers access. Proxy header handling is tested with
-    trusted/untrusted configurations.
+    the documented reset command recovers access. The approved tree's `REMOTE_ADDR` behavior
+    is tested, including that forwarded headers are not trusted without an approved mechanism.
 11. Production settings fail closed for missing/insecure required values (secret, debug,
     hosts, cookie flags, paths, source URL and Axes), with no development fallback.
 12. The AGPL source link uses `APP_SOURCE_URL`, and no protected brand asset or customer photo
     is present in the repository.
+13. Django Admin individual and bulk image deletion and all replacement paths call the shared
+    media service; forced unlink failure gives incomplete-cleanup feedback and cannot claim
+    complete physical deletion.
 
 ### 15.4 Automation and manual checks
 
-- CI runs the full test suite, Django system checks, Tailwind build/freshness check, dependency
-  audit, and the deploy checklist. CI is required for every PR (10.3).
+- CI runs the full test suite, Django system checks, Tailwind/Quill asset freshness checks and
+  the deploy checklist. Python/npm dependency security auditing is an external CI review step
+  where approved tooling is available; offline `--no-audit` does not replace it. CI is
+  required for every PR (10.3).
 - A manual browser/device checklist covers responsive widths 360/768/1440, keyboard-only
   use, focus visibility, contrast, Quill toolbar/content behavior and fallback, lightbox
-  open/close, and mobile upload/editing. Browser compatibility checks cover current Chrome,
-  Firefox, Safari, Edge and mobile Safari/Chrome. Formal accessibility audit is not part of the
-  MVP; this is an internal QA checklist.
+  open/close, public mobile behavior and dashboard no-broken-layout checks. Browser
+  compatibility checks cover current Chrome, Firefox, Safari, Edge and mobile Safari/Chrome.
+  Specialized smartphone editing/upload optimization is A08 SHOULD and is not a release
+  blocker. Formal accessibility audit is not part of the MVP; this is an internal QA checklist.
 - A 50-image synthetic gallery is used to inspect lazy loading, layout stability and mobile
   usability (G10). Performance is reviewed qualitatively (no external fonts, minified CSS,
   lazy images, no CLS from lightbox). No hard lighthouse threshold is set until hosting is
   chosen; a post-hosting target can be agreed.
 - Manual backup/restore drill is performed in a separate test environment and documented
   (section 18/NF12). It is not automated.
+- Operator usability acceptance is recorded separately in WP-14, with the tasks performed,
+  date/environment and follow-ups; it is not replaced by the automated test suite.
 - Tests that cannot run in a given environment are reported honestly; no test is skipped to
-  make a merge appear green. The current planning container lacks pip/Node, so WP-01's
-  tests/build are not runnable until the Product Owner-provisioned extended sandbox and
-  offline caches are available.
+  make a merge appear green. The verified sandbox provides Python 3.13.5, pip 26.3.1,
+  Node 24.24.0 LTS and npm 11.21.3, but project packages are not installed until WP-01;
+  infrastructure smoke tests do not replace the project-specific tests.
 
 ---
 
 ## 16. Development environment and offline sandbox compatibility
 
-### 16.1 Reusable web-dev sandbox (Product Owner confirmed)
+### 16.1 Verified reusable web-dev sandbox
 
-The Product Owner has confirmed an extended reusable web-development sandbox will be
-provisioned. Implementation uses that sandbox, not package downloads or network workarounds.
-The sandbox must provide:
+The infrastructure is verified as Docker image `clawron-sandbox-web:v2.1` (Debian 13 ARM64):
 
-- Python 3.13.x with `venv` and pip/install tooling, Git, and the SQLite CLI.
-- Node.js LTS (proposed 22 LTS) and npm, used only for the local Tailwind/Quill asset build.
-- An approved **offline Python wheelhouse** containing, at minimum:
-  - direct runtime packages Django (5.2 LTS; 5.2.20 is present in the evaluated wheelhouse),
-    Pillow 12.x or newer (security-maintained stable), nh3 (current stable), django-axes (current
-    stable compatible with Django 5.2/Python 3.13);
-  - transitive packages `asgiref` 3.14.0, `sqlparse` 0.6.1, `tzdata` 2026.6 and
-    `django-ipware` (transitive of django-axes), plus any further transitive requirement
-    declared by the selected wheel metadata;
-  - install/build prerequisites `pip`, `setuptools` and `wheel` in wheel form if the base image
-    lacks them;
-  - development/CI extras such as `coverage`/`pip-audit` only if those tools are used offline;
-    their transitive packages must also be supplied.
-- An approved **offline npm cache** with `tailwindcss`, `@tailwindcss/cli`, `quill` and the
-  complete `package-lock.json` transitive tree. Because the target is Linux ARM64, the cache
-  must include the matching optional platform packages (for example the
-  `@tailwindcss/oxide-linux-arm64-gnu` and `lightningcss-linux-arm64-gnu` packages required by
-  the pinned Tailwind CLI version), otherwise `npm ci --offline` fails. Quill's transitive
-  packages (for example `parchment`, `quill-delta`, `event-emitter`, `lodash.*` depending on
-  the pinned release) and Tailwind CLI's ordinary transitive packages are included from the
-  lockfile. The exact list is generated from `package-lock.json`, not approximated in this
-  document.
-- No runtime network access is needed. Quill is copied from its npm package into
-  `static/vendor/quill/`; Tailwind is built locally. The application itself makes no outbound
-  requests.
+- Python 3.13.5, pip 26.3.1, Node.js 24.24.0 LTS, npm 11.21.3, Git 2.47.3 and SQLite. Python,
+  pip, Node.js, npm and npx are available on the standard PATH (`node`, `npm`, `npx` under
+  `/usr/local/bin`).
+- Sandbox restrictions remain: no network, read-only root filesystem, all capabilities
+  dropped, no-new-privileges, 2 GiB RAM with no swap, 2 CPUs and a PID limit of 256. No
+  autonomous external dependency acquisition is allowed. The sandbox image and its
+  infrastructure must not be redesigned, rebuilt or modified by the project. The Docker
+  network restriction is the actual network boundary.
+- **Python offline wheelhouse:** `/wheelhouse`, mounted read-only. The approved lockfile is
+  `/wheelhouse/coiffeurimpuls-py313-linux-arm64-v1.lock`; its exact six-package tree is
+  Django 5.2.20, Pillow 13.0.0, nh3 0.3.8, django-axes 9.1.1, asgiref 3.14.0 and sqlparse
+  0.6.1. Infrastructure-level install/import/system-check/image-processing/sanitization/
+  SQLite-migration smoke tests were performed by the platform; project-specific tests still
+  belong to WP-01.
+- **npm:** immutable cache `/opt/clawron/npm-cache/` and approved catalogue
+  `/opt/clawron/npm-catalog/`. Create a temporary writable cache copy inside `/workspace`
+  when installing and remove it afterward; never commit it or `node_modules`. Approved
+  packages are `tailwindcss` 4.3.5, `@tailwindcss/cli` 4.3.5 and `quill` 2.0.3. There is no
+  private npm registry, package-management service, shared preinstalled `node_modules` or
+  administratively maintained project-specific npm lockfile; do not introduce any of these.
+  `package.json` and `package-lock.json` are ordinary version-controlled project files.
+  Other catalogue packages (Alpine, Bootstrap, Chart.js, HTMX, etc.) are not approved for this
+  project and must not be added without explicit Product Owner approval.
+- Offline installation of Tailwind and Quill and Tailwind compilation with native ARM64
+  libraries were verified without npm lifecycle scripts; the project still repeats the
+  project-specific build/asset checks in WP-01. For this Linux ARM64 target the lockfile also
+  resolves the optional platform packages `@tailwindcss/oxide-linux-arm64-gnu` 4.3.5,
+  `lightningcss-linux-arm64-gnu` 1.33.0 and `@parcel/watcher-linux-arm64-glibc` 2.6.0; the
+  project lockfile must preserve them.
+- No runtime network access is needed. Tailwind is compiled locally; Quill JS/CSS and its
+  applicable license notices are copied from the pinned npm package into
+  `static/vendor/quill/`. The application makes no outbound requests.
+- CI dependency security auditing is a separate external review step. It must not be conflated
+  with the offline sandbox's `--no-audit` installation flag; `--no-audit` does not eliminate
+  the requirement to review Python/npm dependencies.
 
-The exact installed version of Pillow, nh3, django-axes, Quill and Tailwind must be read from
-the approved wheelhouse/npm cache metadata and recorded in the lockfiles before WP-01. Current
-security-maintained releases compatible with Python 3.13/Linux ARM64 are selected; Pillow 12.x
-or newer is selected rather than the outdated 11.x line. Platform wheels are preferred over
-source builds; if a wheel is missing, the
-Product Owner must approve the toolchain change instead of bypassing the offline policy.
+The frontend build must cover reproducible installation from the committed project lockfile,
+local Tailwind CLI compilation, local Quill JS/CSS/license delivery, no CDN or runtime asset
+download, exclusion of `node_modules`/temporary cache copies from Git, CI verification of
+generated assets, and production needing no Node.js or npm. The committed generated-asset
+strategy remains.
 
 ### 16.2 Reproducible offline install and build commands
 
-The README will document the concrete cache paths supplied by the sandbox. The intended
-sequence is:
+The README will document the concrete paths supplied by the sandbox. The project's
+`requirements.txt` mirrors the approved lockfile, including hashes. The intended sequence
+(for a clean workspace) is:
 
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install --no-index --find-links=/wheelhouse -r requirements-dev.txt
+pip install --no-index --find-links=/wheelhouse --require-hashes -r requirements.txt
 
-npm ci --offline --cache /path/to/approved-npm-cache
+rm -rf .npm-cache
+cp -a /opt/clawron/npm-cache .npm-cache
+export npm_config_cache="$PWD/.npm-cache"
+npm ci --offline --ignore-scripts --no-audit --no-fund \
+  --allow-git=none --allow-remote=all
+
 cp .env.example .env                 # placeholders only; never commit
 python manage.py migrate             # includes django-axes tables
 python manage.py runserver
@@ -1802,28 +1923,29 @@ npm run build:vendor                 # copy pinned Quill assets + license
 python manage.py test --settings=config.settings.test
 ```
 
-There is no `createcachetable` step. Settings read values from the process environment or an
-approved deployment secret mechanism; `.env` is local and ignored. The offline installation
-must not fetch a missing wheel/npm package; a missing item is reported as a dependency/toolchain
-blocker.
+When adding an approved dependency, the ordinary command is
+`npm install --offline --save-exact --ignore-scripts --no-audit --no-fund --allow-git=none
+--allow-remote=all <approved-package>@<approved-version>`. Do not add catalogue packages that
+are not required by the approved task. There is no `createcachetable` step. Settings read
+values from the process environment or an approved deployment secret mechanism; `.env` is
+local and ignored. The offline installation must not fetch a missing wheel/npm package; a
+missing item is reported as a dependency/toolchain blocker. Remove `.npm-cache` after use.
 
-### 16.3 Current planning sandbox status
+### 16.3 Verified sandbox status
 
-| Capability | Current planning container | Consequence |
+| Capability | Verified sandbox | Project-specific consequence |
 |---|---|---|
-| Python | 3.13.5 | compatible |
-| Git | 2.47.3 | compatible |
-| SQLite | 3.46.1 / `sqlite3` CLI available | compatible |
-| pip/venv | `python -m pip` is not installed; `venv`/`ensurepip` modules are present | use extended sandbox; no installation attempted |
-| Django / asgiref / sqlparse / tzdata | 5.2.20 / 3.14.0 / 0.6.1 / 2026.6 present in `/wheelhouse` | verified candidate pins |
-| Pillow / nh3 / django-axes / django-ipware | not present in current `/wheelhouse` | must be provisioned; not installed here |
-| Node/npm | not available in this container | use extended sandbox |
-| npm cache | not available/visible | must be provisioned |
-| Quill assets | not present | must come from pinned npm package |
+| Python / pip | 3.13.5 / 26.3.1 via standard PATH | WP-01 installs the project venv from `/wheelhouse` |
+| Django / Pillow / nh3 / django-axes / asgiref / sqlparse | approved wheels present in read-only `/wheelhouse` | WP-01 verifies install/import/checks and records exact pins |
+| Node / npm | 24.24.0 LTS / 11.21.3 | WP-01 builds Tailwind and copies Quill locally |
+| npm cache/catalogue | `/opt/clawron/npm-cache/`, `/opt/clawron/npm-catalog/` | Copy cache inside workspace for offline install; never commit |
+| Git / SQLite | 2.47.3 / 3.46.1 | compatible with project commands and manual backup drill |
+| Sandbox limits | no network, read-only root, 2 GiB RAM, 2 CPUs, PIDs 256, caps dropped | project tests/builds must fit; no background services/queues |
 
-No dependency installation, sandbox change or network access was attempted. The extended
-sandbox and its offline caches are a prerequisite for WP-01 and for running tests/builds; the
-architecture remains compatible with a standard Linux/Python hosting environment.
+No dependency installation, sandbox modification or network access was attempted in this
+planning run. The infrastructure smoke tests do not replace WP-01's project-specific install,
+system-check, Tailwind/Quill build, lockfile-reproducibility and test evidence. The application
+remains deployable independently of this development sandbox and of any hosting provider.
 
 ### 16.4 Test and production separation
 
@@ -1853,6 +1975,10 @@ are provider-independent and must be satisfied by whichever host is chosen later
   proxy. They contain no user images or secrets. Deployment-supplied, gitignored brand assets
   (for example a logo under `static/brand/`) may be collected here; they are not in the
   public repository and are served as public branding assets.
+- The reverse proxy's request-body limit must accommodate the approved five-file/40 MiB
+  aggregate upload policy but no more than needed; the application still enforces count and
+  aggregate limits. Django's `DATA_UPLOAD_MAX_NUMBER_FILES` is a secondary safeguard, not a
+  substitute for these controls.
 
 ### 17.2 Environment and TLS
 
@@ -1865,7 +1991,8 @@ proxy and set `SESSION_COOKIE_SECURE`/`CSRF_COOKIE_SECURE`. HSTS is enabled only
 is confirmed for the domain; include subdomains only if appropriate. The app must return no
 debug tracebacks.
 
-`config.settings.prod` calls an explicit production validation before startup and raises
+`config.settings.prod` (created in WP-01 and finally hardened in WP-13) calls an explicit
+production validation before startup and raises
 `ImproperlyConfigured` rather than continuing with insecure fallbacks when any of these is
 missing or invalid: `SECRET_KEY` (absent, empty, placeholder-like or equal to a development/
 test key), `DEBUG` not false, empty/`*` `ALLOWED_HOSTS`, missing/unwritable database or private
@@ -2003,8 +2130,8 @@ recommendations, not automated features.
 | Malicious/pathological upload (decompression bomb, executable disguised as image) | Medium | High | Size/type/decode/dimension limits; re-encode; no SVG; private root; no filename path; tests |
 | Operator accidentally publishes an image/announcement | Medium | Medium | Gallery default hidden; explicit publish checkbox/badge; announcement active checkbox clear; confirmation for delete; no bulk silent publish |
 | Image loss after DB restore | Medium | Medium | Document media paths and missing-file 404; re-upload fallback; manual media copy recommendation; restore drill |
-| Login brute force | Low/medium | High | django-axes on dashboard and Admin; combined username+IP lockout, cooldown; trusted-proxy testing; generic messages; documented admin reset; no public registration |
-| Dependency/toolchain unavailable in current sandbox | Medium (current container missing pip/Node and some wheels) | Blocks implementation | Product Owner-provisioned extended sandbox with Python/Node and offline caches; verify/record exact pins; do not install or bypass in planning container |
+| Login brute force | Low/medium | High | django-axes on dashboard and Admin; combined username+IP lockout, cooldown; no ipware in approved tree so REMOTE_ADDR limitation documented; generic messages; documented admin reset; no public registration |
+| Approved dependency security advisories (Quill CVE-2025-15056, Pillow) | Medium | High for production | Known Quill XSS accepted for development only; assess integration/threat model, add client-side XSS tests, do not rely solely on nh3, reassess before production; reassess Pillow advisories; no automatic version change without PO approval |
 | Version drift / security patches | Medium | Medium | Exact pins; CI audit; LTS policy; documented maintenance PR |
 | Unclear brand/assets/legal content delays frontend or launch | High | Medium | Explicit design/asset/legal approval gates; placeholders; no production content committed |
 | Overexposing technical admin or operator permissions | Low | High | `is_staff=False` for operator; explicit permission checks; auth tests; no default accounts |
@@ -2021,16 +2148,17 @@ recommendations, not automated features.
 These are consequential items to resolve before or during the relevant work package. None is
 silently assumed in code.
 
-1. **Design and brand assets.** Supply final logo, brand colours, typography/licensing and
-   reference visuals before frontend visual implementation. Confirm whether a self-hosted
-   custom font is allowed (it would add a font/licensing decision; default is system font
-   stack).
+1. **Design and brand assets.** The preliminary palette and dark public/light dashboard
+   direction are confirmed. Supply the original Impuls logo and final brand assets, and obtain
+   PO approval of the final layout before visual implementation. Confirm whether a
+   self-hosted custom font is allowed (default is system font stack).
 2. **Quill toolbar and compatibility.** Confirm the restricted toolbar (bold, italic, ordered
    and unordered lists, links) and the browser/test matrix. Quill is fixed by the Product
    Owner decision; details that go beyond the required formatting remain out of scope.
-3. **Image limits and formats.** Confirm 15 MiB per file, 8,000 px/40 MP, JPEG/PNG/WebP only,
-   **five files per batch**, a 40 MiB aggregate request limit, and WebP output. HEIC/HEIF is
-   not supported by the proposed lightweight stack; is that acceptable operationally?
+3. **Operational image formats.** The 15 MiB per file, 8,000 px/40 MP, five-file batch,
+   40 MiB aggregate and WebP output limits are confirmed. HEIC/HEIF is not supported by the
+   approved lightweight stack; confirm the owner can export JPEG when required. Confirm
+   whether non-decorative images require alt text at save time.
 4. **Gallery publication default.** Confirm new uploads start hidden and require an explicit
    publish action (proposed). Confirm whether a bulk "publish selected" action is desired.
 5. **Announcements.** Confirm plain text (not rich text), required start/end dates, inclusive
@@ -2046,11 +2174,10 @@ silently assumed in code.
 8. **Hosting and operational choices.** Provider, persistent SQLite/media volume, TLS/proxy,
    log retention, backup location, domain/DNS migration and whether media should be included in
    a manual copy. These remain deliberately open.
-9. **Toolchain provisioning.** The Product Owner has confirmed the extended sandbox. Confirm
-   that its offline wheelhouse contains current Linux ARM64 wheels for Pillow, nh3, django-axes
-   and django-ipware (and transitive packages), and that the npm cache contains the
-   `package-lock.json` tree including Linux ARM64 optional packages. The current planning
-   container still cannot run the build/tests.
+9. **Production security reassessment.** Before production approval, assess Quill 2.0.3
+   CVE-2025-15056 against the actual integration, add client-side XSS regression tests, and
+   reassess known Pillow 13.0.0 advisories. Do not automatically upgrade, downgrade or replace
+   approved versions; request Product Owner approval for any version change.
 10. **Privacy statement content.** Who provides the final legal text, and which hosting logs,
     server logs, external maps link and cookie behavior must be described? The Product Owner/
     operator approves; the app only implements the described behavior.
@@ -2085,7 +2212,8 @@ silently assumed in code.
 - NF03 has no numeric target; the architecture defines qualitative checks and defers a hard
   performance budget until hosting/design are chosen.
 - The requirement table 8.1 lists `/impressum` as redirecting to the legal page; the new legal
-  page can use `/impressum/` directly. Tests will cover both slash forms.
+  page uses canonical `/impressum/`. `/impressum` and `/impressum/` are both explicit routes
+  covered by tests, not merely `APPEND_SLASH`.
 - The requirement's "Rich-Text-Editor" does not specify a library; Quill was selected by the
   Product Owner. The implementation still restricts the toolbar/formats and applies server and
   render-time sanitization as described in section 8.
