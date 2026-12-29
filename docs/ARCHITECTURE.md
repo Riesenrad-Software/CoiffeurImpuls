@@ -1626,11 +1626,11 @@ sanitizer still provide a safe form. No legacy browser support is assumed.
   required by django-axes 9.1.1 (it is only an optional `ipware` extra); no `tzdata` wheel is
   in the lockfile (the Linux deployment uses system time-zone data). No transitive package is
   left floating.
-- **Development/CI-only tools:** the Django test runner is built in. Do not assume pytest,
-  coverage, `pip-audit` or other dev/audit tools are installed or approved; a dev tool may be
-  added only after Product Owner approval and verification in the approved offline/CI
-  environment. The application does not require a database server, Redis, a task queue or a
-  cache server.
+- **Development/CI-only tools:** the Django test runner is built in and sufficient for the
+  project. Additional dev/audit tools (pytest, coverage, `pip-audit` and similar) are outside
+  the approved runtime tree; add one only after Product Owner approval and verification in
+  the approved offline/CI environment. The application does not require a database server,
+  Redis, a task queue or a cache server.
 - `package.json` / `package-lock.json` pin the build-time `tailwindcss`,
   `@tailwindcss/cli` 4.3.5 and `quill` 2.0.3 packages and their full transitive tree. Node is
   not a production runtime dependency; generated CSS and local Quill assets are committed.
@@ -1845,8 +1845,9 @@ These tests are required in the implementing PRs and are not optional:
   date/environment and follow-ups; it is not replaced by the automated test suite.
 - Tests that cannot run in a given environment are reported honestly; no test is skipped to
   make a merge appear green. The verified sandbox provides Python 3.13.5, pip 26.3.1,
-  Node 24.24.0 LTS and npm 11.21.3, but project packages are not installed until WP-01;
-  infrastructure smoke tests do not replace the project-specific tests.
+  Node 24.24.0 LTS, npm 11.21.3 and the approved offline dependency sources; WP-01 installs
+  the project environment and runs project-specific tests. Infrastructure smoke tests do
+  not replace those tests.
 
 ---
 
@@ -1898,6 +1899,12 @@ download, exclusion of `node_modules`/temporary cache copies from Git, CI verifi
 generated assets, and production needing no Node.js or npm. The committed generated-asset
 strategy remains.
 
+CI uses the same Python 3.13.5, Node 24.24.0 LTS and npm 11.21.3 line as the development
+environment, installs with `npm ci --offline` from the committed `package-lock.json`, runs
+the same Tailwind and Quill vendor build commands, and verifies that generated assets match
+the committed files. Its dependency security audit is a separate external step; the offline
+sandbox's `--no-audit` flag does not replace it.
+
 ### 16.2 Reproducible offline install and build commands
 
 The README will document the concrete paths supplied by the sandbox. The project's
@@ -1912,6 +1919,13 @@ pip install --no-index --find-links=/wheelhouse --require-hashes -r requirements
 rm -rf .npm-cache
 cp -a /opt/clawron/npm-cache .npm-cache
 export npm_config_cache="$PWD/.npm-cache"
+
+# Initial project dependency installation (WP-01; creates package-lock.json):
+npm install --offline --save-exact --ignore-scripts --no-audit --no-fund \
+  --allow-git=none --allow-remote=all \
+  tailwindcss@4.3.5 @tailwindcss/cli@4.3.5 quill@2.0.3
+
+# Subsequent reproducible install from the committed package-lock.json:
 npm ci --offline --ignore-scripts --no-audit --no-fund \
   --allow-git=none --allow-remote=all
 
@@ -1923,13 +1937,15 @@ npm run build:vendor                 # copy pinned Quill assets + license
 python manage.py test --settings=config.settings.test
 ```
 
-When adding an approved dependency, the ordinary command is
-`npm install --offline --save-exact --ignore-scripts --no-audit --no-fund --allow-git=none
---allow-remote=all <approved-package>@<approved-version>`. Do not add catalogue packages that
-are not required by the approved task. There is no `createcachetable` step. Settings read
-values from the process environment or an approved deployment secret mechanism; `.env` is
-local and ignored. The offline installation must not fetch a missing wheel/npm package; a
-missing item is reported as a dependency/toolchain blocker. Remove `.npm-cache` after use.
+The initial `npm install --offline --save-exact` creates the version-controlled
+`package.json`/`package-lock.json`; every later clean installation uses `npm ci --offline`
+from that committed lockfile. Adding an approved dependency later uses the same
+`npm install --offline --save-exact` flags with the approved package/version. Do not add
+catalogue packages that are not required by the approved task. There is no `createcachetable`
+step. Settings read values from the process environment or an approved deployment secret
+mechanism; `.env` is local and ignored. Offline installation must use only content from the
+approved wheelhouse/npm cache; an unapproved package/version is reported as a dependency
+blocker rather than fetched. Remove `.npm-cache` after use.
 
 ### 16.3 Verified sandbox status
 
@@ -2060,7 +2076,7 @@ sqlite3 /var/backups/coiffeurimpuls/coiffeurimpuls-YYYYMMDD-HHMM.sqlite3 \
   "PRAGMA integrity_check;"
 ```
 
-If the `sqlite3` CLI is unavailable, use a short Python command with
+If a deployment does not provide the `sqlite3` CLI, use a short Python command with
 `sqlite3.Connection.backup()`; the README documents the equivalent and the backup file is still
 a normal SQLite database. The backup file should be copied to a location the Product Owner
 controls, with appropriate access restrictions. No secret or media content is embedded in the

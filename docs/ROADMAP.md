@@ -99,8 +99,9 @@ These are not implementation PRs, but they block the listed work packages.
 | G6 | Confirm hosting, persistent storage, TLS/proxy and manual backup location | WP-13 finalization and production deployment |
 
 The sandbox is verified as `clawron-sandbox-web:v2.1` (Python 3.13.5, pip 26.3.1, Node
-24.24.0 LTS, npm 11.21.3, Git 2.47.3, Debian 13 ARM64). The approved Python lockfile and npm
-catalogue are available; infrastructure-level smoke tests were completed by the platform.
+24.24.0 LTS, npm 11.21.3, Git 2.47.3, Debian 13 ARM64; Python/pip/Node/npm on standard PATH).
+The approved Python lockfile and npm catalogue are available; infrastructure-level smoke
+tests were completed by the platform.
 Infrastructure verification does not replace WP-01's project-specific install, system
 checks, builds, migration and test evidence. Deployment remains independent of this sandbox
 and of any hosting provider.
@@ -172,8 +173,11 @@ Tailwind build, a shared base template and CI, without implementing site feature
 - Add exact-pinned `requirements.txt` (Django 5.2.20, Pillow 13.0.0, nh3 0.3.8, django-axes
   9.1.1, asgiref 3.14.0, sqlparse 0.6.1) and `package.json`/`package-lock.json` (tailwindcss
   4.3.5, `@tailwindcss/cli` 4.3.5, quill 2.0.3). Document offline installation from the
-  approved wheelhouse/npm catalogue. Do not assume dev/audit tools; if a CI audit tool is
-  approved, its availability is a separate CI prerequisite.
+  approved wheelhouse/npm catalogue. Initial project npm install uses
+  `npm install --offline --save-exact` with the approved flags and commits the resulting
+  `package-lock.json`; subsequent clean installs and CI use `npm ci --offline` from that
+  committed lockfile. Do not assume dev/audit tools; if a CI audit tool is approved, its
+  availability is a separate CI prerequisite.
 - Activate the approved `django-axes` baseline for Django Admin login before WP-02 exposes
   any Admin content. WP-03 completes the custom dashboard login integration and full tests.
 - Add Tailwind source (`assets/css/input.css`), the build command and committed
@@ -181,7 +185,9 @@ Tailwind build, a shared base template and CI, without implementing site feature
   Add the local Quill vendor copy/license step (`npm run build:vendor`) for `static/vendor/quill/`.
 - Add a Django test smoke test, README setup/run instructions, and GitHub Actions for tests,
   CSS/Quill asset freshness, system checks and dependency security audit where the approved
-  CI environment provides an audit tool.
+  CI environment provides an audit tool. CI uses Python 3.13.5, Node 24.24.0 LTS and npm
+  11.21.3, installs from the committed npm lockfile and runs the same Tailwind/Quill build
+  commands as the sandbox.
 - Establish the `Redaktion` group permission plan (implementation of group creation lands in
   WP-03 if it needs auth models).
 - No public sections, forms, image handling, dashboard or business rules.
@@ -215,6 +221,8 @@ project-specific installation and verification.
 - `npm run build:css` reproduces committed `static/css/app.css` exactly; CI fails on drift.
 - `npm run build:vendor` reproduces the committed Quill assets/license; no CDN reference is
   present in templates.
+- CI uses the same toolchain line, runs `npm ci --offline` from the committed
+  `package-lock.json`, and verifies generated assets match the committed files.
 - Repository contains no secrets, database, private media, customer photos or generated
   artifacts outside the intended committed CSS.
 - The baseline contains no unapproved editorial features.
@@ -1268,7 +1276,8 @@ corresponding defaults; the Product Owner should confirm or change them.
   as one PR. The PR links to this roadmap, lists requirement IDs, scope, decisions, tests and
   actual test results, and states limitations.
 - Tests and system checks must pass before review. Test results are reported as actually
-  executed; unavailable tests due to the sandbox/toolchain are reported, not hidden.
+  executed; tests that cannot run because of the environment or unapproved tooling are
+  reported, not hidden.
 - The Product Owner reviews and merges. Clawron never merges, deploys or changes repository
   permissions. Commits, PR titles and descriptions are in English.
 - No production credentials, production database, customer photos, real personal data or
