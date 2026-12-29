@@ -1,7 +1,7 @@
 # CoiffeurImpuls – Implementation Roadmap
 
-**Status:** Proposal for Product Owner approval, no implementation started
-**Date:** 2026-12-28
+**Status:** Revised proposal for Product Owner approval, no implementation started
+**Date:** 2026-12-29
 **Related documents:** [`ARCHITECTURE.md`](ARCHITECTURE.md), [`REQUIREMENTS.md`](REQUIREMENTS.md)
 **License:** AGPL-3.0
 
@@ -51,6 +51,7 @@ flowchart LR
   WP02 --> WP03
   WP01 --> WP04["WP-04<br/>Media pipeline and delivery"]
   WP02 --> WP04
+  WP03 --> WP04
   WP03 --> WP05["WP-05<br/>Dashboard text editors"]
   WP02 --> WP05
   WP03 --> WP06["WP-06<br/>Central image replacement"]
@@ -75,9 +76,12 @@ flowchart LR
   WP13 --> WP14["WP-14<br/>Integration and acceptance QA"]
 ```
 
-WP-05 can run in parallel with WP-04 once WP-02/WP-03 exist. WP-06, WP-07 and WP-09 can run in
-parallel after their dependencies. WP-10 needs the content, media and editing foundations, but
-not the gallery ordering work. WP-11 and WP-12 integrate their modules into the home page.
+WP-04 now depends on WP-03 for the shared authentication/permission framework used by staff
+preview and Django Admin image forms; it does not implement its own auth. WP-05 can run in
+parallel with WP-04 once WP-02/WP-03 exist. WP-06, WP-07 and WP-09 can run in parallel after
+their dependencies. WP-10 needs the content, media and editing foundations, but not the gallery
+ordering work. WP-11 and WP-12 integrate their modules into the home page. The work-package
+sequence and numbering are unchanged from the approved structure.
 
 ---
 
@@ -89,14 +93,16 @@ These are not implementation PRs, but they block the listed work packages.
 |---|---|---|
 | G1 | Approve `ARCHITECTURE.md` and this roadmap | All implementation |
 | G2 | Approve/design brand palette, logo files, typography and design direction, with publication rights | Final visual implementation in WP-10 (and final styling of WP-05/06/07) |
-| G3 | Confirm the open decisions in section 0.5 (at least editor, upload limits, gallery default, announcements, directions, roles) | Affected work packages named there |
-| G4 | Provide an approved developer/worker toolchain: Python 3.13 + pip + Node 22/npm and an offline wheelhouse/npm cache (or an approved equivalent image) | WP-01 and all test/build execution |
+| G3 | Confirm the remaining open decisions in section 0.5 (upload limits, gallery default, announcements, directions, roles, design) | Affected work packages named there |
+| G4 | Use the Product Owner-provisioned extended web-dev sandbox: Python 3.13 + pip + Node 22/npm, offline Python wheelhouse and offline npm cache | WP-01 and all test/build execution |
 | G5 | Confirm final legal/privacy wording and approved editorial placeholders or content | Production launch, not necessarily PR merge; WP-10 can use marked placeholders |
 | G6 | Confirm hosting, persistent storage, TLS/proxy and manual backup location | WP-13 finalization and production deployment |
 
-The current planning sandbox lacks pip, Node/npm and Tailwind. G4 is therefore a real blocker for
-WP-01 as described in `ARCHITECTURE.md` section 16. No workaround or installation was attempted
-during planning.
+The Product Owner has confirmed that the extended sandbox will be provisioned. The current
+planning container still lacks pip, Node/npm, Tailwind and some wheelhouse packages (Pillow,
+nh3, django-axes and django-ipware are not present); WP-01 remains blocked until the extended
+sandbox and offline caches are available. No workaround or installation was attempted during
+planning.
 
 ### 0.4 Assumptions used for sequencing
 
@@ -107,27 +113,35 @@ during planning.
   `Europe/Zurich` dates.
 - Public images are delivered through Django after a publication check; no public media root.
 - Tailwind output is committed; production does not need Node.
+- Quill 2 is the rich-text editor and is served locally; `django-axes` protects both login
+  surfaces; upload requests are limited to five files and a 40 MiB aggregate payload.
+- A08 remains SHOULD (confirmed by the Product Owner; not reclassified as MUST).
 - The project will be reviewed in PRs on `main`; each work package branches from the latest
   approved `main`.
 
-### 0.5 Decisions needed before affected packages
+### 0.5 Decisions and confirmations for affected packages
 
 Questions are repeated in `ARCHITECTURE.md` section 19.3; these are the ones that affect scope or
 acceptance.
 
 | Decision | Proposed default | Affects |
 |---|---|---|
-| Rich-text editor | Minimal contenteditable toolbar + custom JS + `nh3` allowlist | WP-02, WP-05 |
-| Upload formats/limits | JPEG/PNG/WebP, 15 MiB, 8,000 px/40 MP, 20 files per batch, WebP variants | WP-04, WP-07 |
+| Rich-text editor | Quill 2, local assets, restricted toolbar + `nh3` server/render sanitization (confirmed) | WP-02, WP-05 |
+| Login protection | `django-axes` on dashboard and Django Admin login; five failures, cooldown, admin reset (confirmed) | WP-03 |
+| Upload formats/limits | JPEG/PNG/WebP, 15 MiB per file, 8,000 px/40 MP, **5 files per batch**, 40 MiB aggregate request, WebP variants | WP-04, WP-07 |
 | Gallery publication | New uploads hidden; explicit publish; optional batch publish action | WP-07 |
 | Site image publication | Save/replace = public; explicit confirmation via save | WP-06 |
 | Announcement formatting/default | Plain text; both dates required; end >= start; active default true; order by start date | WP-02, WP-09, WP-12 |
 | Directions link | Address-derived external Google Maps directions link, only on click | WP-10 |
-| Brand/design | Supplied logo and palette; system fonts by default | WP-05, WP-06, WP-07, WP-10 |
+| Brand/design | Supplied logo and palette outside Git (deployment asset); system fonts by default | WP-05, WP-06, WP-07, WP-10, WP-13 |
 | Roles | One editor group; operator not staff; separate technical admins | WP-03 |
-| Toolchain | Provision Python + Node/wheelhouse or approve image | WP-01 |
+| Toolchain | Extended sandbox confirmed; verify the offline wheelhouse/npm cache covers all required packages | WP-01 |
 | URLs | `/dashboard/`, `/anmelden/`, `/impressum/`, `/datenschutz/`; anchors from section 5 | WP-10 |
 | Media backup | Database backup manual; media copy manual/optional; no automated backup | WP-13 |
+
+Confirmed by the Product Owner in this review: Quill as the editor, `django-axes` as login
+protection, a maximum of five upload files per request, the extended web-dev sandbox, and A08
+remaining SHOULD. The work-package sequence in this document is unchanged.
 
 ---
 
@@ -143,11 +157,13 @@ Tailwind build, a shared base template and CI, without implementing site feature
   project layout.
 - Split settings into base/dev/test/prod with environment parsing. Add `.env.example` with
   placeholders only and update `.gitignore` for private media, local databases, backups,
-  `node_modules`, virtualenvs and local logs.
-- Add exact-pinned `requirements.txt` / `requirements-dev.txt` and
-  `package.json`/`package-lock.json`; document offline installation.
+  `static/brand`, private media directories, `node_modules`, virtualenvs and local logs.
+- Add exact-pinned `requirements.txt` / `requirements-dev.txt` (including Django, Pillow, nh3,
+  django-axes and transitives) and `package.json`/`package-lock.json` (including Tailwind CLI
+  and Quill); document offline installation from the approved caches.
 - Add Tailwind source (`assets/css/input.css`), the build command and committed
   `static/css/app.css`; add a base HTML template with the skip link and static references.
+  Add the local Quill vendor copy/license step (`npm run build:vendor`) for `static/vendor/quill/`.
 - Add a Django test smoke test, README setup/run instructions, and GitHub Actions for tests,
   CSS freshness, system checks and dependency audit.
 - Establish the `Redaktion` group permission plan (implementation of group creation lands in
@@ -164,6 +180,8 @@ Also supports NF07 and the dev-environment requirements of section 10.3.
 - Pinned dependency files, Tailwind build output and base template.
 - README with environment, install, migrate, run, test and CSS-build commands.
 - CI workflow covering tests, checks, CSS freshness and dependency audit.
+- Quill vendor asset freshness and license notice checks, plus offline cache/version
+  verification in the implementation environment.
 - `.env.example` containing only placeholders; `.gitignore` updates.
 
 **Acceptance criteria**
@@ -171,6 +189,8 @@ Also supports NF07 and the dev-environment requirements of section 10.3.
   project with `python manage.py check`.
 - The smoke test passes under `python manage.py test`.
 - `npm run build:css` reproduces committed `static/css/app.css` exactly; CI fails on drift.
+- `npm run build:vendor` reproduces the committed Quill assets/license; no CDN reference is
+  present in templates.
 - Repository contains no secrets, database, private media, customer photos or generated
   artifacts outside the intended committed CSS.
 - The baseline contains no unapproved editorial features.
@@ -182,11 +202,15 @@ Also supports NF07 and the dev-environment requirements of section 10.3.
 - `python manage.py check --deploy` is run in a CI job with production-like dummy values;
   warnings are recorded for handling in WP-13.
 - `pip-audit` (or equivalent approved audit) runs on pinned requirements.
+- CI verifies CSS and Quill vendor output freshness.
 
 **Known risks**
-- Current sandbox lacks pip, Node/npm and Tailwind; G4 must be resolved first.
+- Current planning container lacks pip, Node/npm and some required wheels; G4 extended sandbox
+  must be available before WP-01. Do not install dependencies in the planning container.
 - Committing generated CSS can drift; the CI freshness check is mandatory.
 - Django/Tailwind patch versions may move; pins and LTS maintenance policy are documented.
+- Pillow/nh3/django-axes/npm exact versions must be read from the provisioned wheelhouse/npm
+  cache and recorded; Pillow 11.x is not assumed current.
 
 ---
 
@@ -200,8 +224,10 @@ manage it through Django Admin, with no owner dashboard or public rendering yet.
   (fixed keys) and `Announcement` (title, plain body, dates, active).
 - Data migration creating singleton rows, fixed section keys and legal keys. The three
   `SiteImage` slot rows are created in WP-04.
-- `SanitizedHTMLField` and the `nh3` allowlist service for rich-text fields; allowed tags and
-  attributes as in `ARCHITECTURE.md` section 8.
+- The shared `nh3` allowlist service and sanitizer configuration for rich-text fields; allowed
+  tags and attributes as in `ARCHITECTURE.md` section 8. A `SanitizedHTMLField` may normalize
+  writes, but it is not treated as complete protection; the render-time rich-text tag is added
+  in WP-05.
 - Model validation: singleton, announcement `end_date >= start_date`, required fields, fixed
   choices; admin registration and admin forms using the shared sanitizer.
 - Contact/phone/directions helper functions in `content.services` with tests (phone normalization
@@ -242,7 +268,8 @@ sanitization), NF06, NF07, S12 (sanitizer tests).
 **Known risks**
 - `nh3` wheel availability for the sandbox's Python/architecture must be verified under G4.
 - Rich-text admin fields show raw HTML; that is acceptable for technical admins, but the same
-  sanitizer must remain enforced on every write.
+  sanitizer is enforced on form/service writes and again at render, not assumed to cover every
+  ORM write path.
 - Model field choices and seed keys become migration dependencies for later packages.
 
 ---
@@ -253,28 +280,34 @@ sanitization), NF06, NF07, S12 (sanitizer tests).
 operator/technical-admin separation, and provide the navigation shell and permission framework.
 
 **Scope**
-- `accounts` app using Django Auth: login page, POST logout, login/logout URLs, German
-  messages, session settings.
+- `accounts` app using Django Auth and `django-axes`: login page, POST logout, login/logout
+  URLs, German messages, session settings, and Axes integration for both the dashboard login
+  and the standard Django Admin login.
 - `Redaktion` group creation via data migration or idempotent management command with explicit
   model permissions (no users created); document technical-admin user setup.
-- Login throttling using Django's database cache and a hashed IP/username key; cache setup
-  documented.
+- `django-axes` configuration: five failures, one-hour cooldown, reset-on-success, combined
+  username+IP lockout (with the exact pinned-version parameter syntax tested), generic German
+  lockout response, trusted-proxy/client-IP handling, and documented management-command
+  recovery (`axes_reset`/username-IP reset). No custom throttle, cache table, Redis, WAF or
+  hosting-provider dependency.
 - `dashboard` app shell: base template, German navigation labels, header/logout, success and
   error message rendering, permission mixins/decorators, index page, protected placeholder
   routes for later sections.
 - Ensure operator accounts have `is_staff=False`; confirm `/admin/` remains staff-only and
   include no operator links to it. Add noindex headers/robots rules for dashboard.
-- Tests for authz matrix, CSRF, throttling and logout.
+- Tests for authz matrix, CSRF, Axes protection on both login URLs, cooldown/reset and logout.
 
 **Requirement IDs:** A01, A02, A03 (navigation shell), A05 (message foundation), A06, A09
 (users/technical admin separation), S03, S06, S12, NF01.
 
 **Dependencies:** WP-01, WP-02. The group permissions refer to content models from WP-02.
+`django-axes` and its transitive django-ipware are added to the pinned runtime requirements.
 
 **Deliverables**
 - Authentication views/templates and protected dashboard shell.
 - `Redaktion` group/permissions and setup documentation; no default users.
-- Login throttle implementation, settings and tests.
+- `django-axes` settings, lockout template/messages, proxy/client-IP configuration and tests
+  for both login surfaces; recovery commands documented.
 - Permission mixins/decorators used by all later dashboard views.
 - Admin separation tests and dashboard noindex headers.
 
@@ -284,22 +317,32 @@ operator/technical-admin separation, and provide the navigation shell and permis
 - An editor in `Redaktion` can access the shell; a non-editor authenticated user receives 403.
 - The operator cannot load `/admin/` or manage users; technical staff can.
 - Logout via POST invalidates the session; a later dashboard request redirects again.
-- Repeated failed logins are limited with generic German messages; successful login clears the
-  counter.
+- Repeated failed logins on `/anmelden/` and `/admin/login/` are limited by `django-axes`
+  with generic German messages; successful login resets the attempt history; cooldown and
+  technical-admin reset restore access.
+- Client IP handling honors configured trusted proxies only; spoofed `X-Forwarded-For` does not
+  bypass the lockout. No cache table or external WAF is required.
 - CSRF-protected mutations reject requests without a valid token.
 
 **Required tests**
 - Anonymous/authenticated/editor/technical-admin matrix across shell and mutation endpoints.
 - CSRF enforcement test with `enforce_csrf_checks=True`.
-- Login throttle count/window/reset and no user enumeration.
+- django-axes tests: lockout on each login URL, same key across dashboard/Admin, cooldown
+  expiry, reset-on-success, reset command/recovery, generic messages and no user enumeration.
+- Proxy tests: direct REMOTE_ADDR and configured trusted/untrusted forwarded-header cases.
 - Session invalidation after logout.
 - `/admin/` access control for operator vs staff.
-- Cache table setup documented; test settings use a local cache.
+- Axes migrations are applied by `migrate`; test settings exercise the same backend and a
+  test-specific threshold/cooldown where needed. No cache table setup.
 
 **Known risks**
-- A custom throttle is security-sensitive; tests must cover reset/expiry and proxy IP handling.
+- django-axes behavior and management-command names depend on the pinned release; verify them
+  against the provisioned wheelhouse and record the exact version.
+- Misconfigured trusted-proxy settings could let a spoofed client-IP header bypass throttling;
+  deployment docs and tests must require an explicit trusted topology.
 - Group permissions must be updated whenever new models are added; permissions are explicit.
-- No email path means technical-admin password resets must be documented.
+- No email path means technical-admin password resets must be documented; recovery from a
+  lockout is also documented as a server-side command.
 
 ---
 
@@ -309,55 +352,73 @@ operator/technical-admin separation, and provide the navigation shell and permis
 three central site-image slots, so no image can be fetched anonymously unless it is public.
 
 **Scope**
-- `media` app with `MediaAsset`, `ImageVariant` and `SiteImage` models/migrations.
+- `media_assets` app with `MediaAsset`, `ImageVariant` and `SiteImage` models/migrations.
 - Private storage class with `url()` disabled; limits and formats as settings; processing
-  service using Pillow (size, format, decode, pixel limits, EXIF transpose, strip metadata,
-  re-encode, master and variants, cleanup on failure).
+  service using Pillow (max five files and 40 MiB aggregate per request, size, format, decode,
+  pixel limits, EXIF transpose, strip metadata, re-encode, master and variants, sequential
+  processing, temporary-file cleanup on failure).
 - Publication policy helper for site images; public media view
-  `/medien/<public_id>/<variant>/`; staff preview view; 404/nosniff/no-cache headers.
+  `/medien/<public_id>/<variant>/`; staff preview view; 404/nosniff/no-cache headers. The
+  publication check runs before any conditional request evaluation, so hidden/deleted assets
+  never return 304.
 - Admin registration for media/site images with upload through the shared service; no raw file
   submission path.
+- Manual `cleanup_orphan_media` management command (dry-run default, safety age, final
+  masters/variants only) and logged handling of filesystem deletion failures.
 - Data migration for the three `SiteImage` slots.
-- Tests for validation, variants, metadata, policy, direct URL, deletion/cleanup.
+- Tests for validation, variants, metadata, policy, direct URL, conditional requests,
+  deletion/cleanup and orphan cleanup.
 
 **Requirement IDs:** C05 (backend), G01 (upload engine), G08 (alt/decorative fields for central
 images), G09, G11 (publication policy foundation), S07, S08, S12, NF03 (image performance),
 NF07.
 
-**Dependencies:** WP-01, WP-02. Gallery publication will be added in WP-07; WP-04 implements
-site-image policy and the extension point.
+**Dependencies:** WP-01, WP-02, WP-03. WP-04 relies on WP-03's Django Auth/permission
+framework for staff preview and Django Admin image forms; it does not implement its own
+authentication. Gallery publication will be added in WP-07; WP-04 implements site-image policy
+and the extension point.
 
 **Deliverables**
 - Private media models, processing service, limits and storage.
 - Public delivery and authenticated staff preview with tests.
+- Orphan-cleanup management command and release notes for filesystem-cleanup failures.
 - Site-image slot data and admin integration; no dashboard upload UI yet.
 - README/config documentation for private media root and limits.
 
 **Acceptance criteria**
 - JPEG, PNG and WebP uploads are accepted; SVG, HTML/executable content, oversized and
-  undecodable files are rejected with German errors.
+  undecodable files, more than five files and aggregate-oversize requests are rejected with
+  German errors.
 - Valid files produce sanitized WebP master and variants with expected dimensions and no EXIF/
   GPS metadata, using generated filenames under the private root.
 - An unreferenced or hidden asset is not publicly servable; a referenced site image is
   servable; a direct private file path has no public URL.
 - Public delivery returns 404 for missing/unpublished assets and 200 with no-cache/ETag headers
-  for public ones; staff preview requires login/permission.
+  for public ones; after a public ETag has been issued, hiding/deleting the asset makes a
+  conditional request return 404 rather than 304. Staff preview requires login/permission.
 - Admin cannot bypass processing by editing a raw file field.
+- Failure cleanup removes temporary files and leaves existing slots unchanged; a failed
+  filesystem unlink is logged and the manual orphan-cleanup command is safe/documented.
 
 **Required tests**
 - Pillow-generated synthetic image cases for formats, sizes, dimensions, decompression limit,
-  orientation and metadata stripping.
+  orientation and metadata stripping; five/six-file and aggregate-size cases.
 - Variant generation/no-upscaling and deterministic sizes.
-- Public URL policy for site image, unpublished asset, missing file and invalid variant.
+- Public URL policy for site image, unpublished asset, missing file and invalid variant;
+  conditional `If-None-Match` after hide/delete is 404, never 304.
 - Staff preview permission.
 - Private storage refuses `.url`.
-- File cleanup on validation failure and deletion after commit; no variant left behind.
+- File cleanup on validation failure and deletion after commit; no variant left behind; orphan
+  cleanup dry-run/safety-age behavior and file-deletion-failure log case.
 
 **Known risks**
-- Pillow/nh3 platform wheel availability; decompression-bomb settings must be verified.
+- Pillow/nh3 platform wheel availability; decompression-bomb settings must be verified. The
+  current wheelhouse lacks Pillow/nh3 until the extended sandbox is provisioned.
 - Application-delivered images are not long-cached; re-evaluate only after host/performance
   measurements.
-- Processing is synchronous; limits on batch/size protect the request.
+- Processing is synchronous; five-file/40 MiB limits and sequential decode protect a small VPS.
+- Filesystem deletion can fail independently of the database delete; the public result is
+  still withdrawn, and the manual orphan-cleanup command is required for physical recovery.
 
 ---
 
@@ -369,12 +430,15 @@ hours, legal pages and the limited rich-text editor, with direct publishing and 
 **Scope**
 - Dashboard views/forms for `SiteSettings` contact data, `SectionContent` fields (title,
   welcome, hier & jetzt, impulse intro, Wann & Wo), `LegalPage` and the fixed section mapping.
-- Custom contenteditable rich-text component with minimal JS: bold, italic, lists, link;
-  synchronizes to the form field; accessible labels/keyboard; no JS fallback textarea.
-- Server-side validation and sanitization remain authoritative; German success/error messages,
-  form error focus, direct publish, no draft state.
+- Quill 2 rich-text component with locally served JS/CSS and a restricted toolbar: bold,
+  italic, ordered list, unordered list and links; semantic HTML synchronization to the form;
+  accessible labels/keyboard; no-JS textarea fallback. No CDN or external runtime service.
+- Server-side validation and sanitization remain authoritative; add the shared `rich_text`
+  template tag that re-sanitizes on every render (not only form/model write paths); German
+  success/error messages, form error focus, direct publish, no draft state.
 - Link editor's safe URL handling; multiline hours/title fields; contact centralization.
-- Tests for forms, permission checks, invalid-input preservation and sanitizer integration.
+- Tests for forms, permission checks, invalid-input preservation, sanitizer integration and
+  Quill/unsafe-storage bypass paths.
 
 **Requirement IDs:** C01, C02, C03, C04, C06, A03, A04, A05, A08, S05, S12, NF01, NF04, NF07.
 
@@ -382,7 +446,7 @@ hours, legal pages and the limited rich-text editor, with direct publishing and 
 
 **Deliverables**
 - Dashboard pages/forms for all textual/contact/legal content.
-- Rich-text source and template component with associated tests for the form boundary.
+- Quill integration with local assets/license and the shared render-time rich-text tag.
 - German labels, validation messages and redirects; dashboard navigation links for each section.
 - No image upload/replacement controls (WP-06) and no public templates (WP-10).
 
@@ -393,6 +457,8 @@ hours, legal pages and the limited rich-text editor, with direct publishing and 
   errors linked to the field.
 - Rich text renders only the allowed subset; dangerous markup is removed even when submitted
   directly, not just through the editor JS.
+- A malicious value written via `bulk_update`, `update()`, an F expression, raw SQL, fixture
+  loading or a management command is cleaned again at render and never executes.
 - The phone/address edits update central values; the saved phone yields a valid `tel:` link
   through the helper.
 - Hours line breaks are preserved in stored text.
@@ -403,14 +469,17 @@ hours, legal pages and the limited rich-text editor, with direct publishing and 
 - Unauthorized/non-editor POST rejected; editor POST allowed.
 - Invalid input preserves prior DB values.
 - XSS payloads through the form and raw POST are sanitized.
+- Sanitizer regression tests cover bulk/raw/F-expression/fixture-like storage bypasses and
+  confirm the public and dashboard render paths use the shared `rich_text` tag.
 - Hours and title/heading escaping; contact helper consistency.
-- Manual keyboard/editor check on current browsers; document any unsupported editor behavior.
+- Manual Quill keyboard/accessibility and browser compatibility checks (current Chrome,
+  Firefox, Safari, Edge; mobile Safari/Chrome at 360 px); document fallback behavior.
 
 **Known risks**
-- A custom contenteditable editor has browser-specific quirks; its functionality and fallback
-  must be manually verified.
-- The editor code is small but is still JavaScript; server sanitization is the security
-  boundary and is tested independently.
+- Quill's browser behavior, toolbar accessibility and `getSemanticHTML()` output require manual
+  compatibility checks; server and render-time sanitization remain the security boundary.
+- Quill assets are an extra pinned JavaScript/CSS dependency and must be license-noticed and
+  copied locally from the approved npm cache.
 - Visual styling may need adjustment after G2.
 
 ---
@@ -421,11 +490,13 @@ hours, legal pages and the limited rich-text editor, with direct publishing and 
 feedback, alt text and strict preservation of the current image on failure.
 
 **Scope**
-- Dashboard forms/views for the three `SiteImage` slots using the WP-04 media service.
+- Dashboard forms/views for the three `SiteImage` slots using the WP-04 `media_assets` service.
 - Image preview, alt text and decorative checkbox; validation that non-decorative images need
   alt text; clear German help and errors.
 - Replace flow that processes the new upload before changing the slot; old asset cleanup only
   after successful replacement; error preserves old image.
+- Reuses the WP-04 conditional-delivery and orphan-cleanup rules; a failed unlink is logged
+  and does not make the old asset publicly reachable.
 - Direct publish on save (C05/A04); public URL policy for old/new assets.
 - Responsive/smartphone upload layout.
 
@@ -449,10 +520,11 @@ feedback, alt text and strict preservation of the current image on failure.
 
 **Required tests**
 - Valid replace: new 200, old 404, database slot updated, variants present.
+- Old asset conditional request with its former ETag returns 404, never 304.
 - Invalid replace: old remains 200 and slot unchanged; no new public asset.
 - Permission and CSRF cases.
 - Alt validation and decorative rendering.
-- File cleanup after replacement; no orphan variants.
+- File cleanup after replacement; no orphan variants; failed-deletion log/cleanup path.
 
 **Known risks**
 - Site images become public immediately; clear UI text must make that explicit.
@@ -469,8 +541,9 @@ uploads, hidden-by-default publication and permanent deletion.
 - `gallery` app with `GalleryItem` model/migration/admin; link asset OneToOne and internal
   ordering fields; extend media publication policy to include published gallery items.
 - Dashboard gallery list with thumbnails, visible/hidden badges, alt text, edit and delete.
-- Multiple-file upload form (G02) with batch validation/all-or-nothing, default hidden and
-  explicit publish checkbox (G11).
+- Multiple-file upload form (G02) limited to five files and 40 MiB aggregate, processed
+  sequentially through `media_assets`, with batch validation/all-or-nothing, temporary-file
+  cleanup, default hidden and explicit publish checkbox (G11).
 - Per-item publish/hide mutation; publish/hide POST endpoints; staff preview; direct public
   URL becomes 404/200 accordingly.
 - Delete confirmation page and POST; service deletes item, asset and variants (G07).
@@ -488,8 +561,9 @@ uploads, hidden-by-default publication and permanent deletion.
 **Acceptance criteria**
 - The list shows a preview and status for each image; at least one visible/hidden item can be
   distinguished by text.
-- Multiple files are accepted in one request within limits; an invalid file gives a clear error
-  and does not partially create a batch.
+- Up to five files are accepted in one request within the aggregate limit; a sixth file, an
+  aggregate-oversize request or an invalid file gives a clear error and does not partially
+  create a batch; temporary files are removed.
 - New items default to hidden; the publish checkbox is visible and explicit. Only published
   items are publicly served; hiding returns 404 at the previous public URL while staff preview
   remains available.
@@ -502,14 +576,16 @@ uploads, hidden-by-default publication and permanent deletion.
 **Required tests**
 - Model/service creation, unique asset link, publication policy.
 - Upload single/multiple valid files; invalid batch behavior; limits.
-- Default hidden and publish/hide toggles; public route 200/404 before/after.
+- Five/six-file and aggregate-size limits; temporary-file cleanup; default hidden and
+  publish/hide toggles; public route 200/404 before/after (and no 304 with an old ETag).
 - Staff preview remains authorized for hidden items.
 - Delete removes DATABASE rows and files/variants; direct URL 404.
 - Permission and CSRF tests for all mutation endpoints.
 - Gallery list template renders status text and preview.
 
 **Known risks**
-- All-or-nothing batch processing may be slow for 20 large files; limits documented.
+- All-or-nothing batch processing of five large files can still be slow on a low-cost VPS;
+  sequential processing and the aggregate limit are documented.
 - Hiding image must not delete the asset; deletion must not delete a still-referenced asset.
 - Browser tests for multipart forms may need generated synthetic images.
 
@@ -614,6 +690,9 @@ redirects. Gallery and announcement sections are integrated in following WPs.
 - SEO titles/meta descriptions, canonical links, sitemap, robots, dashboard noindex behavior;
   permanent redirects from all 8.1 URLs (with/without trailing slash).
 - A07 "view public page" links in dashboard to the corresponding anchors.
+- Footer/legal AGPL source offer using the deployment-configured `APP_SOURCE_URL` and license
+  link; no secrets or private media exposed. Brand logo/wordmark is a deployment-supplied
+  gitignored asset (not committed) with a text company-name fallback when absent.
 - No public gallery yet (WP-11) and no public announcements yet (WP-12); those sections must
   not render broken/empty containers during this intermediate state.
 
@@ -642,6 +721,8 @@ implementation). WP-09 is not required to build the static portion.
   loaded before clicking. Footer reaches both legal pages.
 - Legacy paths return 301 to the specified anchors/targets; sitemap/robots include the intended
   public/private paths; dashboard/admin have noindex.
+- The deployed site exposes the AGPL source link for the exact release and the license; no
+  brand logo or customer content is taken from the public repository.
 - No analytics, tracking, external fonts or embedded maps are present.
 
 **Required tests**
@@ -652,6 +733,8 @@ implementation). WP-09 is not required to build the static portion.
   address.
 - Redirect status/Location for every 8.1 path, with and without trailing slash.
 - sitemap/robots contents; noindex headers for dashboard/admin.
+- AGPL source link renders from `APP_SOURCE_URL`; brand fallback works without a committed
+  logo.
 - Mobile navigation and keyboard/focus manual checks.
 - Responsive widths manual or browser check.
 
@@ -660,6 +743,8 @@ implementation). WP-09 is not required to build the static portion.
   merge structural templates with neutral tokens but not be called visually final.
 - Legacy URL list is taken from requirements; unknown old paths need Product Owner confirmation.
 - External directions provider choice affects privacy wording and URL generation.
+- Protected brand assets must be supplied by the deployment (not committed); absent assets
+  must fall back cleanly to the company name.
 
 ---
 
@@ -708,7 +793,7 @@ performance-conscious image loading and a keyboard-accessible enlarged view.
 **Known risks**
 - Application-served images with no-cache may add request load; verify at target scale and
   consider proxy handoff only with measurements.
-- Browser differences in `<dialog>`/contenteditable behavior require manual checks.
+- Browser differences in `<dialog>` and Quill behavior require manual checks.
 - Without a design final, grid/aspect choices may change after G2.
 
 ---
@@ -762,14 +847,19 @@ and document and verify manual database backup/restoration.
 **Scope**
 - Production settings: `DEBUG=False`, required `SECRET_KEY`/`ALLOWED_HOSTS`, secure cookie and
   CSRF settings, trusted proxy handling, security headers, logging configuration without
-  secrets, environment variable documentation; `python manage.py check --deploy`.
+  secrets, environment variable documentation and an explicit startup validation that fails
+  if required secrets/settings are missing; `python manage.py check --deploy`.
 - Deployment documentation: WSGI process, persistent SQLite and private media paths, static
-  collection, migrations, cache table, superuser/editor creation, reverse proxy boundaries,
-  no public media mapping, TLS/HTTPS, release and rollback steps, no automated deployment.
+  collection, migrations (including django-axes), superuser/editor creation, reverse proxy
+  boundaries, no public media mapping, TLS/HTTPS, release and rollback steps, no automated
+  deployment, Axes reset commands, protected brand-asset provisioning and AGPL source link.
 - Manual backup/restore runbook: SQLite online backup and restore in a separate test
   environment, integrity check, media paths, missing media fallback, backup location/ownership,
   retention recommendations; record the test drill. No backup code, scheduler or service.
 - CI additions: deploy-check job, secret scan/ignore verification and dependency audit policy.
+- License/version evidence: record verified Django/Pillow/nh3/django-axes/django-ipware
+  versions and licenses from the offline wheelhouse; record Quill/Tailwind npm versions and
+  license notices; document `APP_SOURCE_URL` and the protected-assets boundary.
 - Documentation of accepted warnings (if any), with Product Owner decision.
 
 **Requirement IDs:** S01–S12 (closure and verification), S11, NF10, NF11, NF12, 12, 10.3
@@ -781,27 +871,38 @@ and document and verify manual database backup/restoration.
 - Production settings and environment documentation.
 - `docs/DEPLOYMENT.md` and `docs/BACKUP.md` (or README sections) with concrete commands and
   prerequisites; no provider-specific commitment.
+- `THIRD_PARTY_NOTICES`/license inventory and source-offer/asset-boundary documentation.
 - Backup/restore test record in a separate test environment.
 - CI deploy-check and audit jobs; security configuration tests.
 
 **Acceptance criteria**
 - `python manage.py check --deploy` runs with production-like variables; all warnings are fixed
   or documented as consciously accepted risks with a rationale.
-- Production configuration rejects missing secrets, DEBUG true, insecure cookies and missing
-  allowed hosts; HTTPS/proxy settings are explicitly documented.
-- Deployment instructions cover migrate, cache table, collectstatic, WSGI restart, static
-  serving, private media non-exposure and manual release approval.
+- Production configuration rejects missing secrets, DEBUG true, insecure cookies, missing
+  allowed hosts, missing private media/database paths, missing `APP_SOURCE_URL` or disabled
+  Axes and fails at startup rather than using insecure fallbacks; HTTPS/proxy settings are
+  explicitly documented.
+- Deployment instructions cover migrate (including Axes), no cache-table step, collectstatic,
+  WSGI restart, static serving, brand-asset provisioning, private media non-exposure, Axes
+  reset and manual release approval.
+- The AGPL source link is present for the deployed release; Quill/dependency licenses and
+  protected asset exclusions are documented.
 - The backup runbook can be followed to create a consistent SQLite backup and restore it into
   a test environment; media path dependencies and re-upload fallback are documented.
 - No automated backup/deploy/hosting feature is added.
 
 **Required tests**
 - Settings tests for production safety flags and required environment values.
+- Tests that production settings raise an explicit error for each missing/invalid required
+  secret or insecure setting, with no insecure fallback.
 - Security header/cookie assertions in a production-config test client.
 - `check --deploy` CI command.
 - Existing security suite re-run; secret/ignore checks.
+- Axes migrations/configuration and documented reset command verified in the test environment.
 - Manual backup/restore drill report; commands run and results recorded.
 - Confirm `STATIC_ROOT` and `PRIVATE_MEDIA_ROOT` are distinct and private media is not mapped.
+- License/version inventory matches the offline wheelhouse/npm lock metadata; `APP_SOURCE_URL`
+  and brand-asset fallback are verified.
 
 **Known risks**
 - Actual hosting may impose different proxy, filesystem or logging constraints; docs must be
@@ -822,6 +923,10 @@ matrix and non-functional checks, and leave a clear release-readiness report.
   permissions, upload/text security, legacy URLs, manual restore reference and operator task
   usability.
 - Full permission/policy matrix, CSRF, direct URL and hidden media regression suite.
+- Re-run the review-specific regression suites: Quill/XSS storage-bypass rendering,
+  django-axes on dashboard and Admin login (cooldown/reset/proxy), five-file/40 MiB upload
+  limits, conditional-304-after-hide/deletion, orphan cleanup, production startup validation
+  and license/source-link checks.
 - Manual responsive/accessibility checks at 360/768/1440; keyboard lightbox/editor; 50-image
   gallery; browser checks; final content placeholder review.
 - Performance qualitative review and any approved target; no formal accessibility audit.
@@ -843,13 +948,18 @@ matrix and non-functional checks, and leave a clear release-readiness report.
   documented manual acceptance. SHOULD items are either implemented or explicitly reported as
   not implemented.
 - The 14.1 scenarios pass in a test environment using synthetic data.
+- Review-specific security tests (Quill/nh3, Axes, private media conditional responses,
+  upload limits/cleanup) pass; Quill browser compatibility checks are recorded.
 - No test is disabled or weakened to obtain a green result; known failures are reported.
-- No secrets, production data, customer photos, database files or backups are in the repo.
+- No secrets, production data, customer photos, protected brand assets, database files or
+  backups are in the repo.
 - Product Owner can review the report and decide whether implementation can start/continue.
 
 **Required tests**
 - Full `python manage.py test` suite, deploy check, CSS freshness and dependency audit.
 - New integration tests for 14.1 and all S12 security cases.
+- New review-specific tests for Quill storage bypasses, Axes login surfaces, conditional 304
+  prevention, batch/aggregate limits, orphan cleanup and production fail-fast validation.
 - Manual responsive/keyboard/browser checklist; 50-image gallery.
 - Manual backup/restore reference check (or reference to WP-13 drill).
 
@@ -971,6 +1081,7 @@ that remain unimplemented must be reported in WP-14.
 | 10.3 development environment | WP-01, WP-13, WP-14 |
 | 12 manual backup/restoration / NF12 | WP-13, verified in WP-14 |
 | 14.1/14.2 acceptance and DoD | WP-14 |
+| AGPL source offer / protected assets | WP-10, WP-13, verified in WP-14 |
 
 ---
 
@@ -979,12 +1090,12 @@ that remain unimplemented must be reported in WP-14.
 These are questions, not assumptions hidden in code. The architecture proposal records the
 corresponding defaults; the Product Owner should confirm or change them.
 
-1. **Editor choice (WP-02/WP-05):** Is the minimal contenteditable editor + strict `nh3`
-   allowlist acceptable, or is a maintained third-party editor required? The latter changes the
-   dependency/licence/JS scope.
-2. **Upload policy (WP-04/WP-07):** Confirm JPEG/PNG/WebP only, 15 MiB, 8,000 px/40 MP, 20 files
-   per batch, WebP variants and no HEIC. Confirm whether non-decorative images require alt text
-   at save time.
+1. **Quill surface (WP-02/WP-05):** Quill is confirmed. Confirm the restricted toolbar (bold,
+   italic, ordered/unordered lists, links) and browser compatibility expectations; anything
+   beyond that is out of scope.
+2. **Upload policy (WP-04/WP-07):** Confirm JPEG/PNG/WebP only, 15 MiB per file, 8,000 px/40 MP,
+   five files per batch, 40 MiB aggregate request limit, WebP variants and no HEIC. Confirm
+   whether non-decorative images require alt text at save time.
 3. **Gallery default (WP-07):** Confirm new gallery uploads start hidden and publishing is
    explicit. Is a "publish selected" bulk action needed, or per-item only?
 4. **Site images (WP-06):** Confirm that saving a replacement title/salon/portrait image is
@@ -998,9 +1109,10 @@ corresponding defaults; the Product Owner should confirm or change them.
    fields and loads nothing before click.
 7. **Design/branding (G2):** Logo files, colours, typography and any self-hosted font licence
    must be approved. The toolkit currently has no brand assets.
-8. **Toolchain (G4):** The current sandbox lacks pip and Node/npm. Which approved image or
-   offline wheelhouse/npm cache should implementation use? This blocks WP-01 and every automated
-   test/CSS build until resolved.
+8. **Toolchain (G4):** The Product Owner confirmed the extended sandbox. Confirm its offline
+   wheelhouse includes current Linux ARM64 wheels for Pillow, nh3, django-axes and django-ipware,
+   and that the npm cache includes the full lockfile tree including Linux ARM64 optional
+   packages. The current planning container still lacks pip/Node/npm.
 9. **Hosting and privacy (WP-13/G6):** Hosting, persistent volume, TLS/proxy, log retention,
    media backup location and final privacy wording are not decided. The architecture is
    provider-neutral; these items are required before production.
@@ -1013,6 +1125,8 @@ corresponding defaults; the Product Owner should confirm or change them.
     minimum/session duration is suitable.
 13. **Content placeholders (G5):** Confirm whether unapproved placeholder text may appear in a
     first non-public deployment. No placeholder implies approval for live publication.
+14. **A08 priority:** Confirmed as SHOULD by the Product Owner; it remains a UX quality target
+    and is not reclassified as MUST.
 
 ---
 
