@@ -2,11 +2,11 @@
 
 Website and editorial dashboard for Coiffeur Impuls.
 
-This repository is at the **WP-01 – Repository, development baseline and CI**
-stage: a runnable Django skeleton with pinned tooling, split settings, a local
-Tailwind/Quill asset build, baseline login protection and smoke tests. Public
-sections, content models, dashboard views and image handling belong to later
-work packages.
+This repository is at the **WP-02 – Core content models and standard Django
+Admin** stage: the WP-01 runnable Django skeleton now includes the fixed
+editorial content models, seeded singleton/section/legal rows, the shared
+rich-text sanitizer and Django Admin registrations. Dashboard views, public
+rendering and image handling belong to later work packages.
 
 ## Approved toolchain
 
@@ -145,11 +145,36 @@ Settings modules:
 `django-axes` is enabled in all settings with the approved baseline:
 five failed attempts, one-hour cooldown, reset on success, lockout key
 `[["username", "ip_address"]]`, and successful-login audit logging disabled.
-The Django Admin login at `/admin/login/` is protected by Axes before WP-02
-registers any content models. The approved dependency tree does not include
-`django-ipware`, so Axes uses `REMOTE_ADDR` and does not trust forwarded
-headers. WP-03 completes the custom dashboard login integration, lockout
-template and full tests.
+The Django Admin login at `/admin/login/` is protected by Axes; the WP-02
+content models are registered behind this protection. The approved dependency
+tree does not include `django-ipware`, so Axes uses `REMOTE_ADDR` and does not
+trust forwarded headers. WP-03 completes the custom dashboard login
+integration, lockout template and full tests.
+
+## Content models and Django Admin
+
+`content` defines the fixed editorial content used by later work packages:
+
+- `SiteSettings` – singleton row (`pk=1`) with company name, address and phone.
+- `SectionContent` – one row per fixed section key (`title`, `welcome`,
+  `hier_jetzt`, `impulse`, `wann_wo`) with heading, sanitized rich text and
+  multiline opening hours.
+- `LegalPage` – one row per fixed legal key (`impressum`, `datenschutz`).
+- `Announcement` – title, plain-text body, inclusive start/end dates, active
+  flag and a database constraint enforcing `end_date >= start_date`.
+
+A data migration creates the singleton, section and legal rows with empty
+values; it creates no users or default passwords. Technical administrators
+edit the rows in `/admin/`. Add/delete is disabled for the singleton and fixed
+rows in the Admin; announcements support full create/update/delete.
+
+Rich text uses the shared `nh3` allowlist in `content/sanitizers.py`
+(`p`, `br`, `strong`, `em`, `ul`, `ol`, `li`, `a` with `href`/`title` only and
+`http`/`https`/`mailto`/`tel` plus relative links). Admin forms and
+`SanitizedHTMLField` normalize on write; the render-time sanitizer is added in
+WP-05. `content.services` provides phone normalization/`tel:` links and
+address/directions helpers used by later public views. `DIRECTIONS_URL_TEMPLATE`
+defines the external directions URL template.
 
 ## Tests and checks
 
@@ -166,9 +191,10 @@ system check separately:
 python manage.py check --settings=config.settings.test
 ```
 
-The baseline suite covers the base template smoke test, test-settings
-isolation, production fail-closed validation and baseline Axes protection for
-the Django Admin login.
+The suite covers the base template smoke test, test-settings isolation,
+production fail-closed validation, baseline Axes protection for the Django
+Admin login, and the WP-02 content models, constraints, sanitizer, contact
+helpers and Admin permissions/forms.
 
 Production deploy check with dummy values:
 
