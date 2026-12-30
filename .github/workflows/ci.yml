@@ -1,0 +1,106 @@
+name: CI
+
+# UNRESOLVED CI DEPENDENCY PROVISIONING (requires Product Owner approval):
+# GitHub-hosted runners do not provide the approved offline dependency sources
+# (/wheelhouse and /opt/clawron/npm-cache). This workflow intentionally uses
+# the approved offline install commands and does not silently substitute
+# network installs from PyPI or the npm registry. The required CI provisioning
+# decision is documented in README.md ("CI provisioning") and in the WP-01 PR.
+#
+# Dependency security audit: no approved audit tool (pip-audit, npm audit, ...)
+# is available in the approved dependency set. The audit remains an external
+# review requirement and is reported as a warning below rather than skipped.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.13.5"
+  NODE_VERSION: "24.24.0"
+  NPM_VERSION: "11.21.3"
+
+jobs:
+  ci:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13.5
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13.5"
+
+      - name: Set up Node.js 24.24.0 LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.24.0"
+
+      - name: Verify toolchain versions
+        run: |
+          python --version
+          test "$(python --version 2>&1)" = "Python 3.13.5"
+          node --version
+          test "$(node --version)" = "v24.24.0"
+          npm --version
+          test "$(npm --version)" = "11.21.3"
+
+      - name: Install pinned Python dependencies from approved wheelhouse
+        run: |
+          python -m pip install \
+            --require-hashes \
+            --only-binary=:all: \
+            -r requirements.txt
+
+      - name: Install pinned frontend dependencies
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund \
+            --allow-git=none --allow-remote=all
+
+      - name: Build Tailwind CSS
+        run: npm run build:css
+
+      - name: Copy pinned Quill vendor assets and license
+        run: npm run build:vendor
+
+      - name: Verify generated assets match committed files
+        run: |
+          if [ -n "$(git status --porcelain -- static/css/app.css static/vendor/quill)" ]; then
+            echo "Generated CSS or Quill assets differ from committed files."
+            git status --short -- static/css/app.css static/vendor/quill
+            git diff -- static/css/app.css static/vendor/quill
+            exit 1
+          fi
+
+      - name: Django system checks
+        run: python manage.py check --settings=config.settings.test
+
+      - name: Run Django tests
+        run: python manage.py test --settings=config.settings.test
+
+      - name: Run production deploy check with dummy values
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings.prod
+          DJANGO_SECRET_KEY: ci-only-deployment-check-secret-key-0123456789abcdef0123456789abcdef
+          DJANGO_DEBUG: "false"
+          DJANGO_ALLOWED_HOSTS: example.com
+          DJANGO_CSRF_TRUSTED_ORIGINS: https://example.com
+          DJANGO_DATABASE_PATH: ${{ runner.temp }}/db.sqlite3
+          DJANGO_PRIVATE_MEDIA_ROOT: ${{ runner.temp }}/private_media
+          DJANGO_STATIC_ROOT: ${{ runner.temp }}/staticfiles
+          DJANGO_APP_SOURCE_URL: https://example.com/coiffeurimpuls-source
+          DJANGO_SESSION_COOKIE_SECURE: "true"
+          DJANGO_CSRF_COOKIE_SECURE: "true"
+          DJANGO_AXES_ENABLED: "true"
+        run: |
+          mkdir -p "$RUNNER_TEMP/private_media"
+          python manage.py check --deploy
+
+      - name: Record dependency audit status
+        run: |
+          echo "::warning::Dependency security audit was not run: no approved audit tool is configured. This remains an external review requirement before merge."

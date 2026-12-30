@@ -1,0 +1,5 @@
+# Direct runtime dependencies (approved WP-01 versions).
+Django==5.2.20
+Pillow==13.0.0
+nh3==0.3.8
+django-axes==9.1.1

@@ -1,0 +1,32 @@
+{% load static %}
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Coiffeur Impuls{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'css/app.css' %}">
+    {% block extra_head %}{% endblock %}
+  </head>
+  <body class="bg-brand-bg font-sans text-brand-text antialiased">
+    <a class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-brand-surface focus:px-4 focus:py-2 focus:text-brand-text" href="#main-content">Zum Inhalt springen</a>
+
+    <header class="border-b border-brand-border bg-brand-bg">
+      <div class="mx-auto max-w-6xl px-4 py-4">
+        {% block site_brand %}<span class="text-lg font-semibold tracking-tight">Coiffeur Impuls</span>{% endblock %}
+      </div>
+    </header>
+
+    <main id="main-content" class="mx-auto max-w-6xl px-4 py-8" tabindex="-1">
+      {% block content %}{% endblock %}
+    </main>
+
+    <footer class="border-t border-brand-border bg-brand-bg">
+      <div class="mx-auto max-w-6xl px-4 py-6 text-sm text-brand-muted">
+        {% block footer %}{% endblock %}
+      </div>
+    </footer>
+
+    {% block extra_body %}{% endblock %}
+  </body>
+</html>

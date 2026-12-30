@@ -221,3 +221,31 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# SSL/TLS certificate and key files
+*.key
+*.pem
+*.p12
+*.pfx
+
+# sqlite database files
+*.sqlite3
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
+
+# CoiffeurImpuls local configuration, runtime data and build caches
+.env.*
+!.env.example
+.venv/
+
+private_media/
+backups/
+logs/
+static/brand/
+staticfiles/
+
+node_modules/
+.npm-cache/
+
+.openclaw/
