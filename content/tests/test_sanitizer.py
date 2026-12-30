@@ -69,10 +69,12 @@ class SanitizeHtmlTests(SimpleTestCase):
             self.assertIn(fragment, result)
 
     def test_strips_protocol_relative_external_links(self):
-        self.assertEqual(
-            sanitize_html('<a href="//evil.example">x</a>'),
-            '<a rel="noopener noreferrer">x</a>',
-        )
+        for url in ("//example.com/path", "//evil.example"):
+            with self.subTest(url=url):
+                self.assertEqual(
+                    sanitize_html(f'<a href="{url}">x</a>'),
+                    '<a rel="noopener noreferrer">x</a>',
+                )
 
     def test_strips_style_class_and_unknown_tags(self):
         html = '<div class="x" style="color:red"><span>Text</span></div>'

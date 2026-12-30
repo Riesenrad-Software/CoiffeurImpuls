@@ -681,9 +681,11 @@ the single place to change.
 `SiteSettings`, the section records, legal pages and the three `SiteImage` slots need stable
 rows before first render. A data migration creates them with empty/neutral values and the
 fixed keys; it creates no user accounts and no default passwords (S06). The dashboard and
-Django Admin edit these rows rather than creating arbitrary ones. The `get_solo()` helper
-returns/creates defensive fallbacks for tests and early setup, but production data always has
-the rows.
+Django Admin edit these rows rather than creating arbitrary ones. The `get_solo()` and
+`get_for_key()` helpers are strictly read-only: they use `get()` and raise `DoesNotExist` when
+a required row is missing, so a missing seed row surfaces as an error rather than being
+silently recreated. Fixed rows cannot be deleted and their key cannot be changed through the
+application; the dashboard and Django Admin expose no add/delete actions for them.
 
 Headings and body text are not seeded with invented salon claims. Empty values render as
 intentionally blank sections/placeholders until the operator supplies approved content. This

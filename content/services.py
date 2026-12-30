@@ -7,10 +7,6 @@ from urllib.parse import quote_plus
 
 from django.conf import settings
 
-DEFAULT_DIRECTIONS_URL_TEMPLATE = (
-    "https://www.google.com/maps/dir/?api=1&destination={destination}"
-)
-
 _PHONE_SEPARATORS_RE = re.compile(r"[\s./()\-]")
 
 
@@ -30,35 +26,50 @@ def _is_plausible_international_digits(digits: str) -> bool:
 
 
 def normalize_phone_number(value: str) -> str:
-    """Return a normalized E.164 number for display input, or ``""`` when invalid.
+    """Return a normalized E.164 number for display input.
+
+    Empty or whitespace-only input is a valid "not configured" state and
+    returns ``""``. Any other value that cannot be normalized as a phone
+    number raises ``ValueError`` instead of silently producing no link.
 
     A leading Swiss trunk ``0`` becomes ``+41``. A value that already starts
     with ``+`` is preserved apart from whitespace and punctuation.
     """
-    compact = _compact_phone(value or "")
-    if not compact:
+    if not isinstance(value, str):
+        raise TypeError("phone number must be a string")
+
+    stripped = value.strip()
+    if not stripped:
         return ""
+
+    compact = _compact_phone(stripped)
+    if not compact:
+        raise ValueError(f"Invalid phone number: {value!r}")
 
     if compact.startswith("+"):
         digits = compact[1:]
         if not _is_plausible_international_digits(digits):
-            return ""
+            raise ValueError(f"Invalid phone number: {value!r}")
         return f"+{digits}"
 
     if compact.startswith("0"):
         digits = compact[1:]
         if not (digits.isascii() and digits.isdigit()):
-            return ""
+            raise ValueError(f"Invalid phone number: {value!r}")
         international = f"41{digits}"
         if not _is_plausible_international_digits(international):
-            return ""
+            raise ValueError(f"Invalid phone number: {value!r}")
         return f"+{international}"
 
-    return ""
+    raise ValueError(f"Invalid phone number: {value!r}")
 
 
 def phone_href(value: str) -> str:
-    """Return a ``tel:`` URI for ``value`` or ``""`` when no valid number exists."""
+    """Return a ``tel:`` URI for ``value`` or ``""`` for empty input.
+
+    Invalid non-empty input raises ``ValueError`` through
+    :func:`normalize_phone_number`.
+    """
     normalized = normalize_phone_number(value)
     if not normalized:
         return ""
@@ -92,12 +103,19 @@ def directions_url(
     *,
     template: str | None = None,
 ) -> str:
-    """Return an external directions link for the address, or ``""`` if incomplete."""
+    """Return an external directions link for the address, or ``""`` if empty.
+
+    The template comes from ``settings.DIRECTIONS_URL_TEMPLATE`` unless an
+    explicit template is supplied. A template without the ``{destination}``
+    placeholder violates the contract and raises ``ValueError``.
+    """
     destination = format_address(street, postal_code, city)
     if not destination:
         return ""
 
-    url_template = template or getattr(
-        settings, "DIRECTIONS_URL_TEMPLATE", DEFAULT_DIRECTIONS_URL_TEMPLATE
+    url_template = (
+        settings.DIRECTIONS_URL_TEMPLATE if template is None else template
     )
+    if "{destination}" not in url_template:
+        raise ValueError("Directions URL template must contain {destination}.")
     return url_template.format(destination=quote_plus(destination))

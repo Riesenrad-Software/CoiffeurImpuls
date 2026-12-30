@@ -15,12 +15,83 @@ from content.fields import SanitizedHTMLField
 from content.validators import validate_phone_number
 
 SITE_SETTINGS_PK = 1
-SECTION_KEYS = ("title", "welcome", "hier_jetzt", "impulse", "wann_wo")
-LEGAL_PAGE_KEYS = ("impressum", "datenschutz")
 
 
-class SiteSettings(models.Model):
+class SectionKey(models.TextChoices):
+    TITLE = "title", "Titelbereich"
+    WELCOME = "welcome", "Willkommen"
+    HIER_JETZT = "hier_jetzt", "Hier & Jetzt"
+    IMPULSE = "impulse", "Impulse"
+    WANN_WO = "wann_wo", "Wann & Wo"
+
+
+SECTION_KEYS = tuple(SectionKey.values)
+
+
+class LegalPageKey(models.TextChoices):
+    IMPRESSUM = "impressum", "Impressum"
+    DATENSCHUTZ = "datenschutz", "Datenschutzerklärung"
+
+
+LEGAL_PAGE_KEYS = tuple(LegalPageKey.values)
+
+
+class FixedContentQuerySet(models.QuerySet):
+    """Prevent bulk deletion and key changes of migration-seeded rows."""
+
+    def delete(self):
+        raise ValidationError(self.model.delete_error_message)
+
+    def update(self, **kwargs):
+        if "key" in kwargs and hasattr(self.model, "key_change_error_message"):
+            raise ValidationError({"key": self.model.key_change_error_message})
+        return super().update(**kwargs)
+
+
+class CannotBeDeletedMixin:
+    """Protect fixed, migration-seeded rows from deletion."""
+
+    delete_error_message = "Fester Inhalt kann nicht gelöscht werden."
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError(self.delete_error_message)
+
+
+
+class ImmutableKeyMixin(CannotBeDeletedMixin):
+    """Protect fixed, migration-seeded rows from key changes."""
+
+    key_change_error_message = "Der Schlüssel kann nicht geändert werden."
+
+    def _stored_key(self) -> str | None:
+        if self.pk is None:
+            return None
+        return (
+            type(self)
+            .objects.filter(pk=self.pk)
+            .values_list("key", flat=True)
+            .first()
+        )
+
+    def _validate_key_unchanged(self) -> None:
+        stored_key = self._stored_key()
+        if stored_key is not None and stored_key != self.key:
+            raise ValidationError({"key": self.key_change_error_message})
+
+    def clean(self) -> None:
+        super().clean()
+        self._validate_key_unchanged()
+
+    def save(self, *args, **kwargs):
+        self._validate_key_unchanged()
+        super().save(*args, **kwargs)
+
+
+class SiteSettings(CannotBeDeletedMixin, models.Model):
     """Central contact data used consistently across the site (singleton)."""
+
+    objects = FixedContentQuerySet.as_manager()
+
 
     company_name = models.CharField("Firmenname", max_length=120, blank=True)
     street = models.CharField("Strasse und Hausnummer", max_length=120, blank=True)
@@ -49,9 +120,8 @@ class SiteSettings(models.Model):
 
     @classmethod
     def get_solo(cls) -> "SiteSettings":
-        """Return the singleton row, creating an empty fallback row if missing."""
-        settings_obj, _ = cls.objects.get_or_create(pk=SITE_SETTINGS_PK)
-        return settings_obj
+        """Return the seeded singleton row; never creates it on demand."""
+        return cls.objects.get(pk=SITE_SETTINGS_PK)
 
     def clean(self) -> None:
         super().clean()
@@ -69,21 +139,19 @@ class SiteSettings(models.Model):
             )
         super().save(*args, **kwargs)
 
+    delete_error_message = "Website-Einstellungen können nicht gelöscht werden."
 
-class SectionContent(models.Model):
+
+class SectionContent(ImmutableKeyMixin, models.Model):
     """Editable texts for the fixed sections of the one-pager."""
 
-    class Key(models.TextChoices):
-        TITLE = "title", "Titelbereich"
-        WELCOME = "welcome", "Willkommen"
-        HIER_JETZT = "hier_jetzt", "Hier & Jetzt"
-        IMPULSE = "impulse", "Impulse"
-        WANN_WO = "wann_wo", "Wann & Wo"
+    Key = SectionKey
+    objects = FixedContentQuerySet.as_manager()
 
     key = models.CharField(
         "Abschnitt",
         max_length=20,
-        choices=Key.choices,
+        choices=SectionKey.choices,
         unique=True,
     )
     heading = models.CharField("Überschrift", max_length=200, blank=True)
@@ -105,26 +173,27 @@ class SectionContent(models.Model):
     def __str__(self) -> str:
         return self.get_key_display()
 
+    key_change_error_message = "Der Abschnittsschlüssel kann nicht geändert werden."
+    delete_error_message = "Abschnittsinhalte können nicht gelöscht werden."
+
     @classmethod
     def get_for_key(cls, key: str) -> "SectionContent":
-        """Return the row for a fixed section key, creating a fallback if missing."""
+        """Return the seeded row for a fixed section key; never creates it."""
         if key not in cls.Key.values:
             raise ValueError(f"Unknown section key: {key!r}")
-        obj, _ = cls.objects.get_or_create(key=key)
-        return obj
+        return cls.objects.get(key=key)
 
 
-class LegalPage(models.Model):
+class LegalPage(ImmutableKeyMixin, models.Model):
     """Editable legal pages (Impressum and Datenschutzerklärung)."""
 
-    class Key(models.TextChoices):
-        IMPRESSUM = "impressum", "Impressum"
-        DATENSCHUTZ = "datenschutz", "Datenschutzerklärung"
+    Key = LegalPageKey
+    objects = FixedContentQuerySet.as_manager()
 
     key = models.CharField(
         "Seite",
         max_length=20,
-        choices=Key.choices,
+        choices=LegalPageKey.choices,
         unique=True,
     )
     title = models.CharField("Titel", max_length=200, blank=True)
@@ -145,13 +214,15 @@ class LegalPage(models.Model):
     def __str__(self) -> str:
         return self.get_key_display()
 
+    key_change_error_message = "Der Seitenschlüssel kann nicht geändert werden."
+    delete_error_message = "Rechtliche Seiten können nicht gelöscht werden."
+
     @classmethod
     def get_for_key(cls, key: str) -> "LegalPage":
-        """Return the row for a fixed legal key, creating a fallback if missing."""
+        """Return the seeded row for a fixed legal key; never creates it."""
         if key not in cls.Key.values:
             raise ValueError(f"Unknown legal page key: {key!r}")
-        obj, _ = cls.objects.get_or_create(key=key)
-        return obj
+        return cls.objects.get(key=key)
 
 
 class Announcement(models.Model):

@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+from django.conf import settings
 from django.test import SimpleTestCase
 
 from content.services import (
-    DEFAULT_DIRECTIONS_URL_TEMPLATE,
     address_lines,
     directions_url,
     format_address,
@@ -28,19 +28,34 @@ class PhoneNormalizationTests(SimpleTestCase):
             normalize_phone_number(" +41-44/123.45.67 "), "+41441234567"
         )
 
-    def test_missing_or_invalid_values_return_empty_string(self):
+    def test_empty_input_is_valid_and_returns_empty_string(self):
         self.assertEqual(normalize_phone_number(""), "")
         self.assertEqual(normalize_phone_number("   "), "")
-        self.assertEqual(normalize_phone_number("keine Nummer"), "")
-        self.assertEqual(normalize_phone_number("12345"), "")
-        self.assertEqual(normalize_phone_number("+41 44"), "")
-        self.assertEqual(normalize_phone_number("044 123 45 67 abc"), "")
+
+    def test_invalid_non_empty_input_raises_value_error(self):
+        for value in (
+            "keine Nummer",
+            "12345",
+            "+41 44",
+            "044 123 45 67 abc",
+            "...",
+        ):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    normalize_phone_number(value)
+
+    def test_non_string_input_raises_type_error(self):
+        with self.assertRaises(TypeError):
+            normalize_phone_number(None)
 
     def test_phone_href_returns_tel_uri_only_for_valid_numbers(self):
         self.assertEqual(phone_href("044 123 45 67"), "tel:+41441234567")
         self.assertEqual(phone_href("+41 44 123 45 67"), "tel:+41441234567")
         self.assertEqual(phone_href(""), "")
-        self.assertEqual(phone_href("keine Nummer"), "")
+
+    def test_phone_href_propagates_invalid_input_error(self):
+        with self.assertRaises(ValueError):
+            phone_href("keine Nummer")
 
 
 class AddressHelperTests(SimpleTestCase):
@@ -50,7 +65,10 @@ class AddressHelperTests(SimpleTestCase):
             ["Bahnhofstrasse 1", "8000 Zürich"],
         )
         self.assertEqual(address_lines("", "8000", "Zürich"), ["8000 Zürich"])
-        self.assertEqual(address_lines("Bahnhofstrasse 1", "", "Zürich"), ["Bahnhofstrasse 1", "Zürich"])
+        self.assertEqual(
+            address_lines("Bahnhofstrasse 1", "", "Zürich"),
+            ["Bahnhofstrasse 1", "Zürich"],
+        )
         self.assertEqual(address_lines("", "", ""), [])
 
     def test_format_address_joins_lines(self):
@@ -74,6 +92,15 @@ class DirectionsUrlTests(SimpleTestCase):
     def test_directions_url_is_empty_without_address(self):
         self.assertEqual(directions_url("", "", ""), "")
 
+    def test_default_template_is_defined_once_in_settings(self):
+        self.assertIn("{destination}", settings.DIRECTIONS_URL_TEMPLATE)
+        self.assertEqual(
+            directions_url("Bahnhofstrasse 1", "8000", "Zürich"),
+            settings.DIRECTIONS_URL_TEMPLATE.format(
+                destination="Bahnhofstrasse+1%2C+8000+Z%C3%BCrich"
+            ),
+        )
+
     def test_custom_template_is_supported(self):
         url = directions_url(
             "Bahnhofstrasse 1",
@@ -86,4 +113,12 @@ class DirectionsUrlTests(SimpleTestCase):
             url,
             "https://maps.example.invalid/?q=Bahnhofstrasse+1%2C+8000+Z%C3%BCrich",
         )
-        self.assertIn("{destination}", DEFAULT_DIRECTIONS_URL_TEMPLATE)
+
+    def test_template_without_destination_placeholder_is_rejected(self):
+        with self.assertRaises(ValueError):
+            directions_url(
+                "Bahnhofstrasse 1",
+                "8000",
+                "Zürich",
+                template="https://maps.example.invalid/",
+            )

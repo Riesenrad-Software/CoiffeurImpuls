@@ -5,10 +5,10 @@ from __future__ import annotations
 import importlib
 from datetime import date
 
-from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
+from django.db.migrations.executor import MigrationExecutor
 from django.test import TestCase
 
 from content.models import (
@@ -45,19 +45,25 @@ class SeededRowsTests(TestCase):
 class SeedMigrationTests(TestCase):
     migration = importlib.import_module("content.migrations.0002_seed_content")
 
-    def test_seed_is_idempotent_and_reversible(self):
-        SiteSettings.objects.all().delete()
-        SectionContent.objects.all().delete()
-        LegalPage.objects.all().delete()
+    def _historical_apps(self):
+        executor = MigrationExecutor(connection)
+        state = executor.loader.project_state([("content", "0002_seed_content")])
+        return state.apps
 
-        self.migration.seed_fixed_content(apps, None)
-        self.migration.seed_fixed_content(apps, None)
+    def test_seed_is_idempotent_and_reversible(self):
+        historical_apps = self._historical_apps()
+        SiteSettings._base_manager.all().delete()
+        SectionContent._base_manager.all().delete()
+        LegalPage._base_manager.all().delete()
+
+        self.migration.seed_fixed_content(historical_apps, None)
+        self.migration.seed_fixed_content(historical_apps, None)
 
         self.assertTrue(SiteSettings.objects.filter(pk=1).exists())
         self.assertEqual(SectionContent.objects.count(), len(SECTION_KEYS))
         self.assertEqual(LegalPage.objects.count(), len(LEGAL_PAGE_KEYS))
 
-        self.migration.remove_fixed_content(apps, None)
+        self.migration.remove_fixed_content(historical_apps, None)
 
         self.assertFalse(SiteSettings.objects.exists())
         self.assertFalse(SectionContent.objects.exists())
@@ -72,15 +78,28 @@ class SiteSettingsTests(TestCase):
         self.assertEqual(first.pk, 1)
         self.assertEqual(second.pk, first.pk)
 
-    def test_get_solo_recreates_a_missing_row(self):
-        SiteSettings.objects.all().delete()
+    def test_get_solo_raises_when_row_is_missing(self):
+        SiteSettings._base_manager.all().delete()
 
+        with self.assertRaises(SiteSettings.DoesNotExist):
+            SiteSettings.get_solo()
+
+    def test_delete_is_prevented(self):
         settings_obj = SiteSettings.get_solo()
 
-        self.assertEqual(settings_obj.pk, 1)
+        with self.assertRaises(ValidationError):
+            settings_obj.delete()
+
+        self.assertTrue(SiteSettings.objects.filter(pk=1).exists())
+
+    def test_queryset_delete_is_prevented(self):
+        with self.assertRaises(ValidationError):
+            SiteSettings.objects.all().delete()
+
+        self.assertTrue(SiteSettings.objects.filter(pk=1).exists())
 
     def test_new_instance_is_saved_with_the_fixed_primary_key(self):
-        SiteSettings.objects.all().delete()
+        SiteSettings._base_manager.all().delete()
 
         settings_obj = SiteSettings(company_name="Salon Test")
         settings_obj.save()
@@ -119,19 +138,54 @@ class SiteSettingsTests(TestCase):
 
 
 class SectionContentTests(TestCase):
-    def test_get_for_key_returns_existing_and_creates_missing_rows(self):
+    def test_get_for_key_returns_existing_row(self):
         existing = SectionContent.get_for_key(SectionContent.Key.WELCOME)
         same = SectionContent.get_for_key("welcome")
-        missing_key = SectionContent.Key.TITLE
-        SectionContent.objects.filter(key=missing_key).delete()
-        created = SectionContent.get_for_key(missing_key)
 
         self.assertEqual(existing.pk, same.pk)
-        self.assertEqual(created.key, missing_key)
+
+    def test_get_for_key_raises_when_row_is_missing(self):
+        SectionContent._base_manager.filter(key=SectionContent.Key.TITLE).delete()
+
+        with self.assertRaises(SectionContent.DoesNotExist):
+            SectionContent.get_for_key(SectionContent.Key.TITLE)
 
     def test_get_for_key_rejects_unknown_keys(self):
         with self.assertRaises(ValueError):
             SectionContent.get_for_key("unknown")
+
+    def test_key_cannot_be_changed(self):
+        section = SectionContent.get_for_key(SectionContent.Key.WELCOME)
+        original_key = section.key
+        section.key = SectionContent.Key.TITLE
+
+        with self.assertRaises(ValidationError) as raised:
+            section.full_clean()
+        self.assertIn("key", raised.exception.message_dict)
+
+        with self.assertRaises(ValidationError):
+            section.save()
+        with self.assertRaises(ValidationError):
+            SectionContent.objects.filter(pk=section.pk).update(
+                key=SectionContent.Key.TITLE
+            )
+        self.assertEqual(
+            SectionContent.objects.get(pk=section.pk).key, original_key
+        )
+
+    def test_delete_is_prevented(self):
+        section = SectionContent.get_for_key(SectionContent.Key.WELCOME)
+
+        with self.assertRaises(ValidationError):
+            section.delete()
+
+        self.assertTrue(SectionContent.objects.filter(pk=section.pk).exists())
+
+    def test_queryset_delete_is_prevented(self):
+        with self.assertRaises(ValidationError):
+            SectionContent.objects.all().delete()
+
+        self.assertEqual(SectionContent.objects.count(), len(SECTION_KEYS))
 
     def test_invalid_key_is_rejected_by_validation(self):
         section = SectionContent(key="unknown")
@@ -164,13 +218,48 @@ class SectionContentTests(TestCase):
 
 
 class LegalPageTests(TestCase):
-    def test_get_for_key_returns_and_rejects_unknown_keys(self):
+    def test_get_for_key_returns_existing_and_rejects_unknown_keys(self):
         existing = LegalPage.get_for_key(LegalPage.Key.IMPRESSUM)
         same = LegalPage.get_for_key("impressum")
 
         self.assertEqual(existing.pk, same.pk)
         with self.assertRaises(ValueError):
             LegalPage.get_for_key("unknown")
+
+    def test_get_for_key_raises_when_row_is_missing(self):
+        LegalPage._base_manager.filter(key=LegalPage.Key.IMPRESSUM).delete()
+
+        with self.assertRaises(LegalPage.DoesNotExist):
+            LegalPage.get_for_key(LegalPage.Key.IMPRESSUM)
+
+    def test_key_cannot_be_changed(self):
+        page = LegalPage.get_for_key(LegalPage.Key.IMPRESSUM)
+        original_key = page.key
+        page.key = LegalPage.Key.DATENSCHUTZ
+
+        with self.assertRaises(ValidationError) as raised:
+            page.full_clean()
+        self.assertIn("key", raised.exception.message_dict)
+
+        with self.assertRaises(ValidationError):
+            page.save()
+        with self.assertRaises(ValidationError):
+            LegalPage.objects.filter(pk=page.pk).update(key=LegalPage.Key.DATENSCHUTZ)
+        self.assertEqual(LegalPage.objects.get(pk=page.pk).key, original_key)
+
+    def test_delete_is_prevented(self):
+        page = LegalPage.get_for_key(LegalPage.Key.IMPRESSUM)
+
+        with self.assertRaises(ValidationError):
+            page.delete()
+
+        self.assertTrue(LegalPage.objects.filter(pk=page.pk).exists())
+
+    def test_queryset_delete_is_prevented(self):
+        with self.assertRaises(ValidationError):
+            LegalPage.objects.all().delete()
+
+        self.assertEqual(LegalPage.objects.count(), len(LEGAL_PAGE_KEYS))
 
     def test_invalid_key_is_rejected_by_validation(self):
         page = LegalPage(key="unknown")

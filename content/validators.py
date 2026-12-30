@@ -9,8 +9,12 @@ from content.services import normalize_phone_number
 
 def validate_phone_number(value: str) -> None:
     """Reject non-empty values that cannot be turned into a ``tel:`` link."""
-    if value and not normalize_phone_number(value):
+    if not value:
+        return
+    try:
+        normalize_phone_number(value)
+    except ValueError as exc:
         raise ValidationError(
             "Bitte geben Sie eine gültige Telefonnummer ein.",
             code="invalid_phone",
-        )
+        ) from exc
