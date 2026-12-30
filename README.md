@@ -35,7 +35,7 @@ It requires network access to PyPI and the npm registry.
 Install Python 3.13.5, Node.js 24.24.0 LTS and npm 11.21.3, then run:
 
 ```sh
-python3 -m venv .venv
+python3.13 -m venv .venv
 source .venv/bin/activate
 
 # Install the exact pinned Python versions from PyPI, verifying all hashes.
