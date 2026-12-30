@@ -27,11 +27,53 @@ work packages.
 No dependency may be added or upgraded without Product Owner approval and
 security review.
 
-## Offline installation
+## Local development installation
 
-The development sandbox has no network access. Python wheels are read-only in
-`/wheelhouse`; the approved npm cache is `/opt/clawron/npm-cache` and the
-package catalogue is `/opt/clawron/npm-catalog`.
+This is the general setup for developers outside the provisioned Clawron sandbox.
+It requires network access to PyPI and the npm registry.
+
+Install Python 3.13.5, Node.js 24.24.0 LTS and npm 11.21.3, then run:
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+
+# Install the exact pinned Python versions from PyPI, verifying all hashes.
+python -m pip install --require-hashes --only-binary=:all: -r requirements.txt
+
+# Install the exact frontend versions from package-lock.json and verify
+# package integrity against the committed lockfile.
+npm ci --ignore-scripts --no-audit --no-fund \
+  --allow-git=none --allow-remote=all
+
+cp .env.example .env
+# Replace the placeholder DJANGO_SECRET_KEY in .env before running.
+```
+
+The Python requirements pin exact versions and include SHA-256 hashes;
+`--require-hashes` makes pip enforce them. `npm ci` installs the exact
+`package.json`/`package-lock.json` versions and verifies the lockfile integrity.
+
+Build the committed frontend assets, apply the database migrations (including
+the django-axes tables) and start the development server:
+
+```sh
+npm run build:css
+npm run build:vendor
+python manage.py migrate
+python manage.py runserver
+```
+
+The committed `static/css/app.css` and `static/vendor/quill/` assets are
+already present; rebuild them after changing Tailwind source, templates,
+styles or vendor-copy inputs.
+
+## Clawron sandbox installation
+
+The Clawron development sandbox has no network access. The read-only
+`/wheelhouse` Python wheelhouse, the `/opt/clawron/npm-cache` npm cache and the
+`/opt/clawron/npm-catalog` package catalogue are provisioned specifically for
+that sandbox environment and are not part of a normal developer workstation.
 
 ```sh
 python3 -m venv .venv
@@ -45,15 +87,17 @@ npm ci --offline --ignore-scripts --no-audit --no-fund \
   --allow-git=none --allow-remote=all
 
 cp .env.example .env
+npm run build:css
+npm run build:vendor
 python manage.py migrate
 python manage.py runserver
 ```
 
-Remove `.npm-cache` when finished; it is ignored by Git. `node_modules` and
-`.venv` are also ignored and must never be committed.
+Remove the temporary `.npm-cache` directory when finished; it is ignored by
+Git. `node_modules` and `.venv` are also ignored and must never be committed.
 
-For an approved dependency change (requires Product Owner approval), use the
-same offline install with exact pins:
+For an approved dependency change in the sandbox (requires Product Owner
+approval), use the same offline install with exact pins:
 
 ```sh
 npm install --offline --save-exact --ignore-scripts --no-audit --no-fund \
@@ -109,9 +153,17 @@ template and full tests.
 
 ## Tests and checks
 
+The Makefile provides the baseline test target:
+
+```sh
+make test
+```
+
+This runs `python manage.py test --settings=config.settings.test`. Run the
+system check separately:
+
 ```sh
 python manage.py check --settings=config.settings.test
-python manage.py test --settings=config.settings.test
 ```
 
 The baseline suite covers the base template smoke test, test-settings
@@ -122,6 +174,7 @@ Production deploy check with dummy values:
 
 ```sh
 TMPROOT=$(mktemp -d /tmp/coiffeurimpuls-deploy-XXXXXX)
+trap 'rm -rf "$TMPROOT"' EXIT
 mkdir -p "$TMPROOT/private_media"
 DJANGO_SETTINGS_MODULE=config.settings.prod \
 DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')" \
@@ -137,9 +190,10 @@ DJANGO_AXES_ENABLED=true \
 python manage.py check --deploy
 ```
 
-The only current warning is `security.W004` (`SECURE_HSTS_SECONDS`). HSTS is
-intentionally deferred to WP-13 until HTTPS is confirmed for the deployment
-host; this warning is recorded for that hardening work package.
+The temporary directory is removed when the command exits. The only current
+warning is `security.W004` (`SECURE_HSTS_SECONDS`). HSTS is intentionally
+deferred to WP-13 until HTTPS is confirmed for the deployment host; this
+warning is recorded for that hardening work package.
 
 ## Editorial permission plan
 
@@ -166,33 +220,26 @@ license and bundled-license notice into `static/vendor/quill/`. No CDN
 reference is used. CI rebuilds both asset sets and fails if the committed files
 differ.
 
-## CI provisioning (unresolved)
+## CI provisioning
 
-`.github/workflows/ci.yml` follows the approved toolchain line and uses the
-approved offline install commands. GitHub-hosted runners do not provide the
-sandbox's read-only `/wheelhouse` or `/opt/clawron/npm-cache`, and the approved
-settlement does not define how those sources are distributed to CI. The
-workflow therefore does not silently substitute network installs from PyPI or
-the npm registry. **Product Owner approval is required** for one of:
+`.github/workflows/ci.yml` uses the approved online installation policy on
+Ubuntu 24.04 with the pinned toolchain (Python 3.13.5, Node.js 24.24.0 LTS,
+npm 11.21.3). CI installs Python dependencies from PyPI with
+`pip install --require-hashes --only-binary=:all: -r requirements.txt`, so the
+exact versions and hashes in `requirements.txt` are enforced. Frontend
+dependencies are installed with `npm ci` from the committed
+`package-lock.json`, preserving exact versions and lockfile integrity. CI then
+rebuilds the Tailwind/Quill assets, fails on committed-asset drift, runs the
+Django checks and tests, and runs `check --deploy` with production-like dummy
+values. The workflow requires network access to PyPI and the npm registry.
 
-- an approved CI provisioning mechanism that makes the locked Python wheels and
-  npm cache available to the workflow, including wheels and optional npm
-  platform packages matching the CI runner's operating system and CPU
-  architecture, or
-- an explicitly approved network-dependent CI install policy that still uses
-  the committed hashes and `package-lock.json`.
+## Dependency security audit
 
-Until that decision is recorded, the offline CI workflow cannot complete on a
-standard GitHub-hosted runner (the approved sandbox sources are Linux ARM64).
-All other WP-01 checks were executed locally in the approved sandbox.
-
-## Dependency security audit (unresolved)
-
-No approved Python or npm audit tool (`pip-audit`, `npm audit`, ...) is present
-in the approved dependency set. The external audit requirement is not silently
+No dependency security audit has been run in this environment, and no approved
+audit tool (`pip-audit`, `npm audit`, ...) is configured. This is not silently
 skipped: it remains a required external review step before merge, and the CI
 workflow emits an explicit warning recording that the audit was not run.
-Offline `--no-audit` does not replace this review.
+`--no-audit` during dependency installation does not replace this review.
 
 ## Repository hygiene
 
