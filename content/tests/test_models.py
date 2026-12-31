@@ -14,16 +14,19 @@ from django.test import TestCase
 from content.models import (
     LEGAL_PAGE_KEYS,
     SECTION_KEYS,
+    SITE_SETTINGS_PK,
     Announcement,
     LegalPage,
+    LegalPageKey,
     SectionContent,
+    SectionKey,
     SiteSettings,
 )
 
 
 class SeededRowsTests(TestCase):
     def test_singleton_settings_row_exists(self):
-        settings_obj = SiteSettings.objects.get(pk=1)
+        settings_obj = SiteSettings.objects.get(pk=SITE_SETTINGS_PK)
 
         self.assertEqual(settings_obj.company_name, "")
         self.assertEqual(settings_obj.phone, "")
@@ -52,16 +55,53 @@ class SeedMigrationTests(TestCase):
 
     def test_seed_is_idempotent_and_reversible(self):
         historical_apps = self._historical_apps()
-        SiteSettings._base_manager.all().delete()
-        SectionContent._base_manager.all().delete()
-        LegalPage._base_manager.all().delete()
+        self.migration.remove_fixed_content(historical_apps, None)
+
+        self.assertFalse(SiteSettings.objects.exists())
+        self.assertFalse(SectionContent.objects.exists())
+        self.assertFalse(LegalPage.objects.exists())
 
         self.migration.seed_fixed_content(historical_apps, None)
+
+        self.assertEqual(SiteSettings.objects.count(), 1)
+        self.assertEqual(
+            SiteSettings.objects.filter(pk=SITE_SETTINGS_PK).count(), 1
+        )
+        self.assertCountEqual(
+            SectionContent.objects.values_list("key", flat=True), SECTION_KEYS
+        )
+        self.assertCountEqual(
+            LegalPage.objects.values_list("key", flat=True), LEGAL_PAGE_KEYS
+        )
+
+        settings_obj = SiteSettings.objects.get(pk=SITE_SETTINGS_PK)
+        settings_obj.company_name = "Bestehender Salon"
+        settings_obj.save()
+        section = SectionContent.objects.get(key=SectionKey.WELCOME)
+        section.heading = "Bestehender Inhalt"
+        section.body = "<p>Bestehend</p>"
+        section.save()
+        page = LegalPage.objects.get(key=LegalPageKey.IMPRESSUM)
+        page.title = "Bestehender Titel"
+        page.body = "<p>Bestehend</p>"
+        page.save()
+
         self.migration.seed_fixed_content(historical_apps, None)
 
-        self.assertTrue(SiteSettings.objects.filter(pk=1).exists())
+        self.assertEqual(SiteSettings.objects.count(), 1)
+        self.assertEqual(
+            SiteSettings.objects.filter(pk=SITE_SETTINGS_PK).count(), 1
+        )
         self.assertEqual(SectionContent.objects.count(), len(SECTION_KEYS))
         self.assertEqual(LegalPage.objects.count(), len(LEGAL_PAGE_KEYS))
+        self.assertEqual(
+            SiteSettings.objects.get(pk=SITE_SETTINGS_PK).company_name,
+            "Bestehender Salon",
+        )
+        section.refresh_from_db()
+        page.refresh_from_db()
+        self.assertEqual(section.heading, "Bestehender Inhalt")
+        self.assertEqual(page.title, "Bestehender Titel")
 
         self.migration.remove_fixed_content(historical_apps, None)
 
@@ -75,7 +115,7 @@ class SiteSettingsTests(TestCase):
         first = SiteSettings.get_solo()
         second = SiteSettings.get_solo()
 
-        self.assertEqual(first.pk, 1)
+        self.assertEqual(first.pk, SITE_SETTINGS_PK)
         self.assertEqual(second.pk, first.pk)
 
     def test_get_solo_raises_when_row_is_missing(self):
@@ -90,25 +130,32 @@ class SiteSettingsTests(TestCase):
         with self.assertRaises(ValidationError):
             settings_obj.delete()
 
-        self.assertTrue(SiteSettings.objects.filter(pk=1).exists())
+        self.assertTrue(SiteSettings.objects.filter(pk=SITE_SETTINGS_PK).exists())
 
     def test_queryset_delete_is_prevented(self):
         with self.assertRaises(ValidationError):
             SiteSettings.objects.all().delete()
 
-        self.assertTrue(SiteSettings.objects.filter(pk=1).exists())
+        self.assertTrue(SiteSettings.objects.filter(pk=SITE_SETTINGS_PK).exists())
 
-    def test_new_instance_is_saved_with_the_fixed_primary_key(self):
-        SiteSettings._base_manager.all().delete()
+    def test_new_instance_cannot_overwrite_the_singleton(self):
+        existing = SiteSettings.get_solo()
+        existing.company_name = "Bestehender Salon"
+        existing.save()
 
-        settings_obj = SiteSettings(company_name="Salon Test")
-        settings_obj.save()
+        replacement = SiteSettings(company_name="Neuer Salon")
+        with self.assertRaises(ValidationError):
+            replacement.save()
 
-        self.assertEqual(settings_obj.pk, 1)
         self.assertEqual(SiteSettings.objects.count(), 1)
+        self.assertEqual(
+            SiteSettings.get_solo().company_name, "Bestehender Salon"
+        )
 
     def test_other_primary_keys_are_rejected_by_validation_and_save(self):
-        invalid = SiteSettings(pk=2, company_name="Salon Test")
+        invalid = SiteSettings(
+            pk=SITE_SETTINGS_PK + 1, company_name="Salon Test"
+        )
 
         with self.assertRaises(ValidationError):
             invalid.full_clean()
@@ -119,7 +166,7 @@ class SiteSettingsTests(TestCase):
         with self.assertRaises(IntegrityError):
             with transaction.atomic():
                 SiteSettings.objects.bulk_create(
-                    [SiteSettings(id=2, company_name="Salon Test")]
+                    [SiteSettings(id=SITE_SETTINGS_PK + 1, company_name="Salon Test")]
                 )
 
         self.assertEqual(SiteSettings.objects.count(), 1)
@@ -136,28 +183,41 @@ class SiteSettingsTests(TestCase):
         self.assertIn("phone", raised.exception.message_dict)
         self.assertEqual(settings_obj.phone, "keine Nummer")
 
+    def test_save_validates_phone_before_persisting(self):
+        settings_obj = SiteSettings.get_solo()
+        settings_obj.phone = "044 123 45 67"
+        settings_obj.save()
+
+        settings_obj.phone = "keine Nummer"
+        with self.assertRaises(ValidationError):
+            settings_obj.save()
+
+        self.assertEqual(
+            SiteSettings.get_solo().phone, "044 123 45 67"
+        )
+
 
 class SectionContentTests(TestCase):
     def test_get_for_key_returns_existing_row(self):
-        existing = SectionContent.get_for_key(SectionContent.Key.WELCOME)
+        existing = SectionContent.get_for_key(SectionKey.WELCOME)
         same = SectionContent.get_for_key("welcome")
 
         self.assertEqual(existing.pk, same.pk)
 
     def test_get_for_key_raises_when_row_is_missing(self):
-        SectionContent._base_manager.filter(key=SectionContent.Key.TITLE).delete()
+        SectionContent._base_manager.filter(key=SectionKey.TITLE).delete()
 
         with self.assertRaises(SectionContent.DoesNotExist):
-            SectionContent.get_for_key(SectionContent.Key.TITLE)
+            SectionContent.get_for_key(SectionKey.TITLE)
 
     def test_get_for_key_rejects_unknown_keys(self):
         with self.assertRaises(ValueError):
             SectionContent.get_for_key("unknown")
 
     def test_key_cannot_be_changed(self):
-        section = SectionContent.get_for_key(SectionContent.Key.WELCOME)
+        section = SectionContent.get_for_key(SectionKey.WELCOME)
         original_key = section.key
-        section.key = SectionContent.Key.TITLE
+        section.key = SectionKey.TITLE
 
         with self.assertRaises(ValidationError) as raised:
             section.full_clean()
@@ -167,14 +227,14 @@ class SectionContentTests(TestCase):
             section.save()
         with self.assertRaises(ValidationError):
             SectionContent.objects.filter(pk=section.pk).update(
-                key=SectionContent.Key.TITLE
+                key=SectionKey.TITLE
             )
         self.assertEqual(
             SectionContent.objects.get(pk=section.pk).key, original_key
         )
 
     def test_delete_is_prevented(self):
-        section = SectionContent.get_for_key(SectionContent.Key.WELCOME)
+        section = SectionContent.get_for_key(SectionKey.WELCOME)
 
         with self.assertRaises(ValidationError):
             section.delete()
@@ -203,11 +263,11 @@ class SectionContentTests(TestCase):
         with self.assertRaises(IntegrityError):
             with transaction.atomic():
                 SectionContent.objects.bulk_create(
-                    [SectionContent(key=SectionContent.Key.WELCOME)]
+                    [SectionContent(key=SectionKey.WELCOME)]
                 )
 
     def test_hours_text_keeps_line_breaks(self):
-        section = SectionContent.get_for_key(SectionContent.Key.WANN_WO)
+        section = SectionContent.get_for_key(SectionKey.WANN_WO)
         section.hours_text = "Mo–Fr: 09:00–18:00\nSa: 09:00–14:00"
         section.save()
 
@@ -219,7 +279,7 @@ class SectionContentTests(TestCase):
 
 class LegalPageTests(TestCase):
     def test_get_for_key_returns_existing_and_rejects_unknown_keys(self):
-        existing = LegalPage.get_for_key(LegalPage.Key.IMPRESSUM)
+        existing = LegalPage.get_for_key(LegalPageKey.IMPRESSUM)
         same = LegalPage.get_for_key("impressum")
 
         self.assertEqual(existing.pk, same.pk)
@@ -227,15 +287,15 @@ class LegalPageTests(TestCase):
             LegalPage.get_for_key("unknown")
 
     def test_get_for_key_raises_when_row_is_missing(self):
-        LegalPage._base_manager.filter(key=LegalPage.Key.IMPRESSUM).delete()
+        LegalPage._base_manager.filter(key=LegalPageKey.IMPRESSUM).delete()
 
         with self.assertRaises(LegalPage.DoesNotExist):
-            LegalPage.get_for_key(LegalPage.Key.IMPRESSUM)
+            LegalPage.get_for_key(LegalPageKey.IMPRESSUM)
 
     def test_key_cannot_be_changed(self):
-        page = LegalPage.get_for_key(LegalPage.Key.IMPRESSUM)
+        page = LegalPage.get_for_key(LegalPageKey.IMPRESSUM)
         original_key = page.key
-        page.key = LegalPage.Key.DATENSCHUTZ
+        page.key = LegalPageKey.DATENSCHUTZ
 
         with self.assertRaises(ValidationError) as raised:
             page.full_clean()
@@ -244,11 +304,11 @@ class LegalPageTests(TestCase):
         with self.assertRaises(ValidationError):
             page.save()
         with self.assertRaises(ValidationError):
-            LegalPage.objects.filter(pk=page.pk).update(key=LegalPage.Key.DATENSCHUTZ)
+            LegalPage.objects.filter(pk=page.pk).update(key=LegalPageKey.DATENSCHUTZ)
         self.assertEqual(LegalPage.objects.get(pk=page.pk).key, original_key)
 
     def test_delete_is_prevented(self):
-        page = LegalPage.get_for_key(LegalPage.Key.IMPRESSUM)
+        page = LegalPage.get_for_key(LegalPageKey.IMPRESSUM)
 
         with self.assertRaises(ValidationError):
             page.delete()
@@ -277,13 +337,13 @@ class LegalPageTests(TestCase):
         with self.assertRaises(IntegrityError):
             with transaction.atomic():
                 LegalPage.objects.bulk_create(
-                    [LegalPage(key=LegalPage.Key.IMPRESSUM)]
+                    [LegalPage(key=LegalPageKey.IMPRESSUM)]
                 )
 
 
 class SanitizedHTMLFieldTests(TestCase):
     def test_section_body_is_sanitized_on_save(self):
-        section = SectionContent.get_for_key(SectionContent.Key.WELCOME)
+        section = SectionContent.get_for_key(SectionKey.WELCOME)
         section.body = (
             '<p onclick="evil()">Willkommen<script>alert(1)</script>'
             "<strong>da</strong></p>"
@@ -294,7 +354,7 @@ class SanitizedHTMLFieldTests(TestCase):
         self.assertEqual(section.body, "<p>Willkommen<strong>da</strong></p>")
 
     def test_legal_body_is_sanitized_on_save(self):
-        page = LegalPage.get_for_key(LegalPage.Key.IMPRESSUM)
+        page = LegalPage.get_for_key(LegalPageKey.IMPRESSUM)
         page.body = '<p>Impressum</p><script>alert(1)</script>'
         page.save()
 

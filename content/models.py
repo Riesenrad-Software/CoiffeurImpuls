@@ -131,12 +131,16 @@ class SiteSettings(CannotBeDeletedMixin, models.Model):
             )
 
     def save(self, *args, **kwargs):
-        if self.pk is None:
-            self.pk = SITE_SETTINGS_PK
+        if self._state.adding:
+            raise ValidationError(
+                "Website-Einstellungen werden durch die Datenmigration angelegt und "
+                "müssen über den vorhandenen Datensatz bearbeitet werden."
+            )
         if self.pk != SITE_SETTINGS_PK:
             raise ValidationError(
                 "Website-Einstellungen unterstützen genau einen Datensatz."
             )
+        self.full_clean()
         super().save(*args, **kwargs)
 
     delete_error_message = "Website-Einstellungen können nicht gelöscht werden."
@@ -145,7 +149,6 @@ class SiteSettings(CannotBeDeletedMixin, models.Model):
 class SectionContent(ImmutableKeyMixin, models.Model):
     """Editable texts for the fixed sections of the one-pager."""
 
-    Key = SectionKey
     objects = FixedContentQuerySet.as_manager()
 
     key = models.CharField(
@@ -179,7 +182,7 @@ class SectionContent(ImmutableKeyMixin, models.Model):
     @classmethod
     def get_for_key(cls, key: str) -> "SectionContent":
         """Return the seeded row for a fixed section key; never creates it."""
-        if key not in cls.Key.values:
+        if key not in SectionKey.values:
             raise ValueError(f"Unknown section key: {key!r}")
         return cls.objects.get(key=key)
 
@@ -187,7 +190,6 @@ class SectionContent(ImmutableKeyMixin, models.Model):
 class LegalPage(ImmutableKeyMixin, models.Model):
     """Editable legal pages (Impressum and Datenschutzerklärung)."""
 
-    Key = LegalPageKey
     objects = FixedContentQuerySet.as_manager()
 
     key = models.CharField(
@@ -220,7 +222,7 @@ class LegalPage(ImmutableKeyMixin, models.Model):
     @classmethod
     def get_for_key(cls, key: str) -> "LegalPage":
         """Return the seeded row for a fixed legal key; never creates it."""
-        if key not in cls.Key.values:
+        if key not in LegalPageKey.values:
             raise ValueError(f"Unknown legal page key: {key!r}")
         return cls.objects.get(key=key)
 

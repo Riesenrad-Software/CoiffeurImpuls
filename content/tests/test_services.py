@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from django.conf import settings
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 
 from content.services import (
     address_lines,
@@ -22,6 +21,28 @@ class PhoneNormalizationTests(SimpleTestCase):
     def test_international_prefix_is_preserved(self):
         self.assertEqual(normalize_phone_number("+41 44 123 45 67"), "+41441234567")
         self.assertEqual(normalize_phone_number("+49 (30) 123456"), "+4930123456")
+
+    def test_international_00_prefix_is_normalized(self):
+        self.assertEqual(
+            normalize_phone_number("0041 44 123 45 67"), "+41441234567"
+        )
+        self.assertEqual(
+            normalize_phone_number("0049 30 123456"), "+4930123456"
+        )
+
+    def test_swiss_optional_trunk_zero_after_country_code_is_removed(self):
+        self.assertEqual(
+            normalize_phone_number("+41 (0)44 123 45 67"), "+41441234567"
+        )
+        self.assertEqual(
+            normalize_phone_number("0041 (0)44 123 45 67"), "+41441234567"
+        )
+
+    def test_implausibly_short_swiss_numbers_are_rejected(self):
+        for value in ("044 123 45", "044 123", "+41 44 123", "0041 44 123"):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    normalize_phone_number(value)
 
     def test_whitespace_and_punctuation_are_removed(self):
         self.assertEqual(
@@ -92,13 +113,13 @@ class DirectionsUrlTests(SimpleTestCase):
     def test_directions_url_is_empty_without_address(self):
         self.assertEqual(directions_url("", "", ""), "")
 
-    def test_default_template_is_defined_once_in_settings(self):
-        self.assertIn("{destination}", settings.DIRECTIONS_URL_TEMPLATE)
+    @override_settings(
+        DIRECTIONS_URL_TEMPLATE="https://maps.example.invalid/?q={destination}"
+    )
+    def test_directions_url_respects_configured_template(self):
         self.assertEqual(
             directions_url("Bahnhofstrasse 1", "8000", "Zürich"),
-            settings.DIRECTIONS_URL_TEMPLATE.format(
-                destination="Bahnhofstrasse+1%2C+8000+Z%C3%BCrich"
-            ),
+            "https://maps.example.invalid/?q=Bahnhofstrasse+1%2C+8000+Z%C3%BCrich",
         )
 
     def test_custom_template_is_supported(self):

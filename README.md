@@ -166,20 +166,15 @@ integration, lockout template and full tests.
 A data migration creates the singleton, section and legal rows with empty
 values; it creates no users or default passwords. Technical administrators
 edit the rows in `/admin/`. Add/delete is disabled for the singleton and fixed
-rows in the Admin; announcements support full create/update/delete. The
-`get_solo()`/`get_for_key()` lookups are read-only and raise `DoesNotExist` if
-a seeded row is missing; fixed rows reject deletion and key changes at the
-model layer.
+rows in the Admin; announcements support full create/update/delete. The seeded
+rows are protected against accidental deletion and key changes.
 
 Rich text uses the shared `nh3` allowlist in `content/sanitizers.py`
 (`p`, `br`, `strong`, `em`, `ul`, `ol`, `li`, `a` with `href`/`title` only and
 `http`/`https`/`mailto`/`tel` plus relative links). Admin forms and
 `SanitizedHTMLField` normalize on write; the render-time sanitizer is added in
 WP-05. `content.services` provides phone normalization/`tel:` links and
-address/directions helpers used by later public views. Empty contact input is
-treated as "not configured"; invalid non-empty phone numbers or directions
-templates raise `ValueError`. `DIRECTIONS_URL_TEMPLATE` in settings is the single
-definition of the external directions URL template.
+address/directions helpers used by later public views.
 
 ## Tests and checks
 

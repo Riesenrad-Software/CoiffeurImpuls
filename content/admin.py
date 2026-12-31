@@ -25,13 +25,13 @@ class SiteSettingsAdminForm(forms.ModelForm):
 class SectionContentAdminForm(SanitizedBodyFormMixin, forms.ModelForm):
     class Meta:
         model = SectionContent
-        fields = ["key", "heading", "body", "hours_text"]
+        fields = ["heading", "body", "hours_text"]
 
 
 class LegalPageAdminForm(SanitizedBodyFormMixin, forms.ModelForm):
     class Meta:
         model = LegalPage
-        fields = ["key", "title", "body"]
+        fields = ["title", "body"]
 
 
 @admin.register(SiteSettings)

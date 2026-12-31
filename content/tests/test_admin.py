@@ -13,7 +13,15 @@ from content.admin import (
     SectionContentAdminForm,
     SiteSettingsAdminForm,
 )
-from content.models import Announcement, LegalPage, SectionContent, SiteSettings
+from content.models import (
+    SITE_SETTINGS_PK,
+    Announcement,
+    LegalPage,
+    LegalPageKey,
+    SectionContent,
+    SectionKey,
+    SiteSettings,
+)
 
 
 class AdminChangePageTests(TestCase):
@@ -29,7 +37,7 @@ class AdminChangePageTests(TestCase):
         self.client.force_login(self.superuser)
 
     def test_superuser_can_change_site_settings(self):
-        url = reverse("admin:content_sitesettings_change", args=[1])
+        url = reverse("admin:content_sitesettings_change", args=[SITE_SETTINGS_PK])
         self.assertEqual(self.client.get(url).status_code, 200)
 
         response = self.client.post(
@@ -44,20 +52,22 @@ class AdminChangePageTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 302)
-        settings_obj = SiteSettings.objects.get(pk=1)
+        settings_obj = SiteSettings.objects.get(pk=SITE_SETTINGS_PK)
         self.assertEqual(settings_obj.company_name, "Salon Test")
         self.assertEqual(settings_obj.phone, "044 123 45 67")
 
     def test_site_settings_cannot_be_added_or_deleted(self):
         add_url = reverse("admin:content_sitesettings_add")
-        delete_url = reverse("admin:content_sitesettings_delete", args=[1])
+        delete_url = reverse(
+            "admin:content_sitesettings_delete", args=[SITE_SETTINGS_PK]
+        )
 
         self.assertEqual(self.client.get(add_url).status_code, 403)
         self.assertEqual(self.client.get(delete_url).status_code, 403)
         self.assertEqual(SiteSettings.objects.count(), 1)
 
     def test_site_settings_rejects_invalid_phone_with_german_error(self):
-        url = reverse("admin:content_sitesettings_change", args=[1])
+        url = reverse("admin:content_sitesettings_change", args=[SITE_SETTINGS_PK])
 
         response = self.client.post(
             url,
@@ -75,7 +85,7 @@ class AdminChangePageTests(TestCase):
         self.assertEqual(SiteSettings.get_solo().phone, "")
 
     def test_superuser_can_change_section_content_and_body_is_sanitized(self):
-        section = SectionContent.get_for_key(SectionContent.Key.WELCOME)
+        section = SectionContent.get_for_key(SectionKey.WELCOME)
         url = reverse("admin:content_sectioncontent_change", args=[section.pk])
         self.assertEqual(self.client.get(url).status_code, 200)
 
@@ -96,8 +106,27 @@ class AdminChangePageTests(TestCase):
         self.assertEqual(section.heading, "Willkommen")
         self.assertEqual(section.body, "<p>Hallo<strong>Welt</strong></p>")
 
+    def test_manipulated_post_cannot_change_section_key(self):
+        section = SectionContent.get_for_key(SectionKey.WELCOME)
+        url = reverse("admin:content_sectioncontent_change", args=[section.pk])
+
+        response = self.client.post(
+            url,
+            {
+                "key": SectionKey.TITLE,
+                "heading": "Manipuliert",
+                "body": "",
+                "hours_text": "",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        section.refresh_from_db()
+        self.assertEqual(section.key, SectionKey.WELCOME)
+        self.assertEqual(section.heading, "Manipuliert")
+
     def test_section_content_cannot_be_added_or_deleted(self):
-        section = SectionContent.get_for_key(SectionContent.Key.WELCOME)
+        section = SectionContent.get_for_key(SectionKey.WELCOME)
 
         self.assertEqual(
             self.client.get(reverse("admin:content_sectioncontent_add")).status_code,
@@ -111,7 +140,7 @@ class AdminChangePageTests(TestCase):
         )
 
     def test_superuser_can_change_legal_page_and_body_is_sanitized(self):
-        page = LegalPage.get_for_key(LegalPage.Key.IMPRESSUM)
+        page = LegalPage.get_for_key(LegalPageKey.IMPRESSUM)
         url = reverse("admin:content_legalpage_change", args=[page.pk])
         self.assertEqual(self.client.get(url).status_code, 200)
 
@@ -128,8 +157,26 @@ class AdminChangePageTests(TestCase):
         self.assertEqual(page.title, "Impressum")
         self.assertEqual(page.body, "<p>Angaben</p>")
 
+    def test_manipulated_post_cannot_change_legal_page_key(self):
+        page = LegalPage.get_for_key(LegalPageKey.IMPRESSUM)
+        url = reverse("admin:content_legalpage_change", args=[page.pk])
+
+        response = self.client.post(
+            url,
+            {
+                "key": LegalPageKey.DATENSCHUTZ,
+                "title": "Manipuliert",
+                "body": "",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        page.refresh_from_db()
+        self.assertEqual(page.key, LegalPageKey.IMPRESSUM)
+        self.assertEqual(page.title, "Manipuliert")
+
     def test_legal_page_cannot_be_added_or_deleted(self):
-        page = LegalPage.get_for_key(LegalPage.Key.IMPRESSUM)
+        page = LegalPage.get_for_key(LegalPageKey.IMPRESSUM)
 
         self.assertEqual(
             self.client.get(reverse("admin:content_legalpage_add")).status_code, 403
@@ -198,7 +245,7 @@ class AdminChangePageTests(TestCase):
         self.client.logout()
         url = reverse(
             "admin:content_sectioncontent_change",
-            args=[SectionContent.get_for_key(SectionContent.Key.WELCOME).pk],
+            args=[SectionContent.get_for_key(SectionKey.WELCOME).pk],
         )
 
         response = self.client.get(url)
@@ -212,7 +259,7 @@ class AdminChangePageTests(TestCase):
             password="correct-password-for-test",
         )
         self.client.force_login(user)
-        section = SectionContent.get_for_key(SectionContent.Key.WELCOME)
+        section = SectionContent.get_for_key(SectionKey.WELCOME)
         url = reverse("admin:content_sectioncontent_change", args=[section.pk])
 
         response = self.client.get(url)
@@ -223,10 +270,9 @@ class AdminChangePageTests(TestCase):
 
 class AdminFormSanitizerTests(TestCase):
     def test_section_content_admin_form_cleans_body(self):
-        section = SectionContent.get_for_key(SectionContent.Key.WELCOME)
+        section = SectionContent.get_for_key(SectionKey.WELCOME)
         form = SectionContentAdminForm(
             data={
-                "key": section.key,
                 "heading": "Willkommen",
                 "body": '<p>Hallo<script>alert(1)</script><strong>Welt</strong></p>',
                 "hours_text": "",
@@ -235,13 +281,13 @@ class AdminFormSanitizerTests(TestCase):
         )
 
         self.assertTrue(form.is_valid(), form.errors)
+        self.assertNotIn("key", form.fields)
         self.assertEqual(form.cleaned_data["body"], "<p>Hallo<strong>Welt</strong></p>")
 
     def test_legal_page_admin_form_cleans_body(self):
-        page = LegalPage.get_for_key(LegalPage.Key.IMPRESSUM)
+        page = LegalPage.get_for_key(LegalPageKey.IMPRESSUM)
         form = LegalPageAdminForm(
             data={
-                "key": page.key,
                 "title": "Impressum",
                 "body": '<p>Text</p><iframe src="https://evil.invalid"></iframe>',
             },
@@ -249,6 +295,7 @@ class AdminFormSanitizerTests(TestCase):
         )
 
         self.assertTrue(form.is_valid(), form.errors)
+        self.assertNotIn("key", form.fields)
         self.assertEqual(form.cleaned_data["body"], "<p>Text</p>")
 
     def test_site_settings_admin_form_validates_phone(self):
