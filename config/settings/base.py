@@ -89,6 +89,9 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 
 PRIVATE_MEDIA_ROOT = BASE_DIR / "var" / "private_media"
 APP_SOURCE_URL = ""
+DIRECTIONS_URL_TEMPLATE = (
+    "https://www.google.com/maps/dir/?api=1&destination={destination}"
+)
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

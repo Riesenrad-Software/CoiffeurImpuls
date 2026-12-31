@@ -556,10 +556,13 @@ validation. Fields:
 | `updated_at` | `DateTimeField(auto_now=True)` | |
 
 No separate `phone_link` field is stored: C03 requires a single central phone value and a valid
-phone link after a change. `content.services.phone_href()` strips formatting and converts a
-leading Swiss `0` to `+41`; if the value already starts with `+`, it is preserved and only
-whitespace/punctuation are removed. Invalid/empty values produce no link rather than a broken
-one. A model validator warns on obviously non-phone input, and the form shows a German error.
+phone link after a change. `content.services.phone_href()` normalizes display input:
+whitespace/punctuation is removed; a leading Swiss `0` becomes `+41`; international `+`/`00`
+prefixes are accepted; an optional Swiss trunk zero in notation such as `+41 (0)44` is
+removed; and Swiss national numbers must have nine digits. Empty input yields no link, while
+invalid non-empty input raises `ValueError`. `SiteSettings` validation maps invalid input to a
+German error, and `SiteSettings.save()` calls `full_clean()` so application-level writes are
+validated before persistence.
 
 Directions are derived from the same address fields. No Google key, geocoding call or embedded
 map is used. The external destination URL is built at render time with URL encoding and an
@@ -681,9 +684,11 @@ the single place to change.
 `SiteSettings`, the section records, legal pages and the three `SiteImage` slots need stable
 rows before first render. A data migration creates them with empty/neutral values and the
 fixed keys; it creates no user accounts and no default passwords (S06). The dashboard and
-Django Admin edit these rows rather than creating arbitrary ones. The `get_solo()` helper
-returns/creates defensive fallbacks for tests and early setup, but production data always has
-the rows.
+Django Admin edit these rows rather than creating arbitrary ones. The `get_solo()` and
+`get_for_key()` helpers are strictly read-only: they use `get()` and raise `DoesNotExist` when
+a required row is missing, so a missing seed row surfaces as an error rather than being
+silently recreated. Fixed rows cannot be deleted and their key cannot be changed through the
+application; the dashboard and Django Admin expose no add/delete actions for them.
 
 Headings and body text are not seeded with invented salon claims. Empty values render as
 intentionally blank sections/placeholders until the operator supplies approved content. This
@@ -833,6 +838,9 @@ Each view is a normal Django view bound to a model form (or a small form for a g
 singleton fields). The dashboard app calls domain services for image operations and deletion.
 Forms use explicit whitelists; no `ModelForm` with `fields="__all__"` is exposed to the
 operator. The only fields the operator can edit are the editorial fields listed in 5.3.
+Contact data must be written through a model form and `SiteSettings.save()` so phone
+validation runs before persistence; the dashboard must not update contact fields via
+`QuerySet.update()` or bulk operations.
 
 The "Willkommen", "Hier & Jetzt" and other forms use shared `SectionContent` rows, but the GET
 and POST code validates that the request's section key is one of the fixed values. There is no
