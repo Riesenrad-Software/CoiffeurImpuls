@@ -1,0 +1,12 @@
+{% extends "dashboard/base.html" %}
+
+{% block title %}{{ section.label }}{% endblock %}
+
+{% block content %}
+  <p class="text-sm text-zinc-500">Redaktion</p>
+  <h1 class="mt-1 text-2xl font-semibold tracking-tight">{{ section.label }}</h1>
+  <p class="mt-4 text-zinc-700">Dieser Bereich wird in einem späteren Ausbauschritt bereitgestellt.</p>
+  <p class="mt-6">
+    <a class="text-sm font-medium text-zinc-700 underline hover:text-zinc-900" href="{% url 'dashboard:index' %}">Zurück zur Übersicht</a>
+  </p>
+{% endblock %}

@@ -61,6 +61,7 @@ the django-axes tables) and start the development server:
 npm run build:css
 npm run build:vendor
 python manage.py migrate
+python manage.py ensure_redaktion_group
 python manage.py runserver
 ```
 
@@ -90,6 +91,7 @@ cp .env.example .env
 npm run build:css
 npm run build:vendor
 python manage.py migrate
+python manage.py ensure_redaktion_group
 python manage.py runserver
 ```
 
@@ -140,16 +142,90 @@ Settings modules:
   root outside the repository and fast test password hashing.
 - `config.settings.prod` – fail-closed production configuration.
 
-## Baseline login protection
+## Authentication, roles and dashboard shell
 
-`django-axes` is enabled in all settings with the approved baseline:
-five failed attempts, one-hour cooldown, reset on success, lockout key
-`[["username", "ip_address"]]`, and successful-login audit logging disabled.
-The Django Admin login at `/admin/login/` is protected by Axes; the WP-02
-content models are registered behind this protection. The approved dependency
-tree does not include `django-ipware`, so Axes uses `REMOTE_ADDR` and does not
-trust forwarded headers. WP-03 completes the custom dashboard login
-integration, lockout template and full tests.
+The editor dashboard is protected by Django Auth and `django-axes`:
+
+- `GET /anmelden/` shows the German login form (a small `LoginView` subclass);
+  a successful login redirects to `/dashboard/` or a safe `next` target.
+- `POST /abmelden/` logs out and flushes the session; a later dashboard request
+  redirects to `/anmelden/` again. Logout is POST-only and CSRF-protected.
+- Sessions use Django's database session backend, `HttpOnly` cookies,
+  `SameSite=Lax`, an eight-hour session age, and secure cookies in production.
+- Login, logout and all dashboard responses carry
+  `X-Robots-Tag: noindex, nofollow`; the templates also render a
+  `meta robots` noindex tag. Dashboard responses send `Cache-Control: no-store`.
+
+`/dashboard/` is the protected shell with German navigation labels, a login
+header, POST logout form, message rendering, an orientation page and protected
+placeholder routes for the later editorial sections. Every dashboard view uses
+`dashboard.permissions.EditorRequiredMixin` (or the `editor_required`
+decorator for function views), which requires login plus the
+`content.change_sectioncontent` permission. Anonymous requests redirect to
+`/anmelden/`; authenticated users without the editorial permission receive 403.
+The dashboard contains no links to `/admin/`.
+
+### Login protection with django-axes
+
+Axes protects both `/anmelden/` and `/admin/login/` with the approved settings:
+five failed attempts, a one-hour cooldown, reset on success and the combined
+lockout key `[["username", "ip_address"]]` (validated against the pinned
+django-axes 9.1.1 release in tests). A locked request returns status 429 with
+the generic German message "Zu viele fehlgeschlagene Anmeldeversuche. Bitte
+versuchen Sie es später erneut." from `templates/accounts/locked_out.html`;
+known and unknown usernames produce the same response and no remaining time is
+shown. A lockout on one login URL applies to the other for the same username
+and client IP.
+
+Axes uses its database handler and its own migrations; `migrate` applies them
+and no cache table, Redis, custom throttle or external WAF is required.
+`AXES_DISABLE_ACCESS_LOG=True` and `AXES_ENABLE_ACCESS_FAILURE_LOG=False`, so
+successful-login audit logging and access-failure logging are disabled.
+`AccessAttempt` rows are removed by Axes' cooldown cleanup on subsequent
+authentication activity or cleared manually. They contain the attempted
+username, client IP, user agent, request path and timestamps, plus
+Axes-masked request data (password values are masked). The privacy statement
+(WP-10) must describe these login-attempt records. No background cleanup task
+is configured.
+
+Server-side recovery commands (technical administrators only):
+
+```sh
+python manage.py axes_list_attempts
+python manage.py axes_reset
+python manage.py axes_reset_username <username>
+python manage.py axes_reset_ip <ip-address>
+python manage.py axes_reset_ip_username <ip-address> <username>
+```
+
+Cooldown expiry restores access automatically. Axes log-reset commands exist
+but are unnecessary while access logging is disabled.
+
+The approved dependency tree does not include the optional `django-ipware`
+package. Axes therefore uses the `REMOTE_ADDR` fallback; the settings
+explicitly pin `AXES_IPWARE_META_PRECEDENCE_ORDER = ("REMOTE_ADDR",)` and
+`X-Forwarded-For`/`X-Real-IP` headers are not trusted. Behind a reverse proxy
+all requests may share the proxy address, so the combined username+IP key
+effectively becomes per-username. This is an accepted limitation: it still
+limits repeated attempts against an account but does not provide distributed
+attack protection. Adding `django-ipware` or a client-IP callable requires
+Product Owner approval.
+
+### Redaktion group and account setup
+
+Run `python manage.py ensure_redaktion_group` after `migrate`. The idempotent
+command creates or updates the `Redaktion` group with view/add/change/delete
+permissions for the editorial content models (and no `auth` user-management
+permissions). It creates no users and no passwords. Later work packages extend
+the explicit permission list when they add editorial models.
+
+Create the technical administrator with `python manage.py createsuperuser` in
+a controlled environment, or ask an existing technical administrator to do it
+in `/admin/`. In `/admin/`, create the operator account and set
+`is_staff=False` and `is_superuser=False`, then add the account to the
+`Redaktion` group. Technical administrators use separate staff/superuser
+accounts and can reset passwords in `/admin/`; there is no self-service
+registration, password-reset email path or default user/password.
 
 ## Content models and Django Admin
 
@@ -192,9 +268,13 @@ python manage.py check --settings=config.settings.test
 ```
 
 The suite covers the base template smoke test, test-settings isolation,
-production fail-closed validation, baseline Axes protection for the Django
-Admin login, and the WP-02 content models, constraints, sanitizer, contact
-helpers and Admin permissions/forms.
+production fail-closed validation, the WP-02 content models/constraints/
+sanitizer/contact helpers/Admin forms, and the WP-03 login, logout, session,
+CSRF, editor/non-editor/technical-admin permission matrix, dashboard shell,
+dashboard noindex headers, Redaktion group setup, Admin separation and
+django-axes behavior (lockout on both login surfaces, shared username+IP key,
+cooldown expiry, reset on success, reset commands, generic messages,
+no-enumeration, retention settings and client-IP handling).
 
 Production deploy check with dummy values:
 
@@ -223,12 +303,11 @@ warning is recorded for that hardening work package.
 
 ## Editorial permission plan
 
-The `Redaktion` group is the only editorial group. It will receive view/add/
-change/delete permissions for the editorial models from `content`,
-`media_assets` and `gallery`; it receives no `auth` user-management
-permissions and its users have `is_staff=False`. No users or groups are
-created in WP-01. Group creation and permission assignment land in WP-03
-(they depend on auth models and the content models from WP-02).
+The `Redaktion` group is the only editorial group. It currently receives
+view/add/change/delete permissions for the `content` models through
+`ensure_redaktion_group`; WP-04 and WP-07 extend the explicit permission list
+for `media_assets` and `gallery` models. It receives no `auth`
+user-management permissions, and operator accounts have `is_staff=False`.
 
 ## Frontend assets
 
